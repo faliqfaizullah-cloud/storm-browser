@@ -423,6 +423,7 @@ public class MainActivity extends Activity {
             }
             content.setLayoutParams(contentLp()); bar.setLayoutParams(barLp()); hint.setLayoutParams(hintLp()); dock.setPadding(0, 0, 0, botInset); notesPanel.setPadding(0, 0, 0, botInset);
             if (gamesLayer != null) gamesLayer.setPadding(0, topInset, 0, botInset);
+            if (mapsLayer != null) mapsLayer.setPadding(0, topInset, 0, botInset);
             if ("ai".equals(libMode)) library.setPadding(0, 0, 0, botInset);
             if (editing && imeUp && !ime) endEdit();
             imeUp = ime;
@@ -486,6 +487,8 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         for (Tab t : tabs) if (t.web != null) t.web.destroy();
         if (gamesWv != null) gamesWv.destroy();
+        if (mapsWv != null) mapsWv.destroy();
+        stopLoc(); if (tts != null) tts.shutdown();
         inst = null; hnd.removeCallbacks(mediaStop);
         try { stopService(new Intent(this, MediaService.class)); } catch (Throwable e) { }
         io.shutdown(); super.onDestroy();
@@ -500,20 +503,20 @@ public class MainActivity extends Activity {
             if (barsShown && !editing) scheduleHide();
             if (!onB && barsShown && autoHide && !editing && !notesOpen) {
                 Tab ct0 = cur();
-                boolean ov0 = introShown || gamesOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null;
+                boolean ov0 = introShown || gamesOpen || mapsOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null;
                 if (ct0 != null && !ct0.url.isEmpty() && !ov0) { int[] dl = new int[2]; dock.getLocationOnScreen(dl); if (y < dl[1]) hideBars(); }
             }
             nsx = x; nsy = y; nst = e.getEventTime(); swiping = false;
             zoneStart = y > getResources().getDisplayMetrics().heightPixels * .62f;
             Tab t = cur(); boolean onWeb = t != null && !t.url.isEmpty();
-            boolean ov = introShown || gamesOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null || editing;
+            boolean ov = introShown || gamesOpen || mapsOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null || editing;
             if (notesOpen) { swipeOk = !noteEditing; swipeClose = true; }
             else { swipeOk = !ov && !onB && x > dp(32) && (!onWeb || x < W * .4f); swipeClose = false; }
             if (onB) zoneStart = false;
         } else if (a == MotionEvent.ACTION_MOVE && zoneStart && !barsShown && !editing && !notesOpen) {
             float up = nsy - y;
             Tab ct = cur();
-            boolean free = !gamesOpen && !introShown && switcher.getVisibility() != View.VISIBLE && library.getVisibility() != View.VISIBLE && customView == null;
+            boolean free = !gamesOpen && !mapsOpen && !introShown && switcher.getVisibility() != View.VISIBLE && library.getVisibility() != View.VISIBLE && customView == null;
             if (free && ct != null && !ct.url.isEmpty() && up > dp(48) && Math.abs(x - nsx) < up * .8f) {
                 zoneStart = false; softTick(); showBars();
             }
@@ -545,6 +548,7 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (introShown) { finishIntro(); return; }
+        if (mapsOpen) { mapsWv.evaluateJavascript("(window.stormBack?window.stormBack():0)", v -> { if (!"1".equals(v)) closeMaps(); }); return; }
         if (gamesOpen) { gamesWv.evaluateJavascript("(window.stormBack?window.stormBack():0)", v -> { if (!"1".equals(v)) closeGames(); }); return; }
         if (customView != null) { hideCustom(); return; }
         if (notesOpen) { if (noteEditing) { saveCurrentNote(); buildNotesList(); } else setNotes(false); return; }
@@ -811,6 +815,19 @@ public class MainActivity extends Activity {
             gmB.addView(gmG, new LinearLayout.LayoutParams(dp(72), dp(64)));
             gmB.setOnClickListener(v -> openGames()); press(gmB);
             col.addView(gmB, top(14)); if (anim) slide(gmB, idx++);
+        }
+        {
+            LinearLayout mpB = new LinearLayout(this); mpB.setGravity(Gravity.CENTER_VERTICAL); mpB.setBackground(box(cf, fg));
+            LinearLayout mpT = new LinearLayout(this); mpT.setOrientation(LinearLayout.VERTICAL); mpT.setPadding(dp(14), dp(10), dp(8), dp(10));
+            mpT.addView(L("Maps \u00B7 routes & voice navigation", 10, fg));
+            mpT.addView(D("Go places", 26, fg), top(4));
+            mpB.addView(mpT, new LinearLayout.LayoutParams(0, -2, 1f));
+            mpB.addView(vline(fg), new LinearLayout.LayoutParams(LW, dp(64)));
+            FrameLayout mpG = new FrameLayout(this); mpG.setBackgroundColor(acc);
+            TextView mpGt = D("Map", 20, on(acc)); mpGt.setGravity(Gravity.CENTER); mpG.addView(mpGt, new FrameLayout.LayoutParams(-1, -1));
+            mpB.addView(mpG, new LinearLayout.LayoutParams(dp(72), dp(64)));
+            mpB.setOnClickListener(v -> openMaps()); press(mpB);
+            col.addView(mpB, top(14)); if (anim) slide(mpB, idx++);
         }
         {
             LinearLayout awB = new LinearLayout(this); awB.setGravity(Gravity.CENTER_VERTICAL); awB.setBackground(box(cf, fg));
@@ -1187,26 +1204,27 @@ public class MainActivity extends Activity {
         addRow(p, false, 5, "AI assistant", null, v -> buildAi());
         addRow(p, false, 6, "Minimize tab", null, v -> { hideOverlay(library); minimizeTab(cur()); });
         addRow(p, false, 7, "Games", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openGames(), 300); });
-        addRow(p, false, 8, "Awards", achDoneCount() + "/" + ACH.length, v -> buildAchievements());
-        addRow(p, false, 9, "Bookmarks", null, v -> { buildLibrary(false); });
-        addRow(p, false, 10, "History", null, v -> { buildLibrary(true); });
-        addRow(p, false, 11, "Add bookmark", null, v -> {
+        addRow(p, false, 8, "Maps", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openMaps(), 300); });
+        addRow(p, false, 9, "Awards", achDoneCount() + "/" + ACH.length, v -> buildAchievements());
+        addRow(p, false, 10, "Bookmarks", null, v -> { buildLibrary(false); });
+        addRow(p, false, 11, "History", null, v -> { buildLibrary(true); });
+        addRow(p, false, 12, "Add bookmark", null, v -> {
             if (t.url.isEmpty() || t.priv) { toast("Open a normal page first"); return; }
             ArrayList<String[]> l = read("bm"); l.add(0, new String[]{t.title, t.url}); write("bm", l); toast("Bookmarked"); ach("bookmark", 1);
         });
-        addRow(p, false, 12, "Share page", null, v -> {
+        addRow(p, false, 13, "Share page", null, v -> {
             if (t.url.isEmpty()) { toast("Open a page first"); return; }
             Intent s = new Intent(Intent.ACTION_SEND); s.setType("text/plain"); s.putExtra(Intent.EXTRA_TEXT, t.url);
             startActivity(Intent.createChooser(s, "Share"));
         });
-        addRow(p, false, 13, "Desktop site", t.desktop ? "On" : "Off", v -> {
+        addRow(p, false, 14, "Desktop site", t.desktop ? "On" : "Off", v -> {
             t.desktop = !t.desktop;
             if (t.web != null) { t.web.getSettings().setUserAgentString(t.desktop ? DESKTOP_UA : chromeUA()); if (!t.url.isEmpty()) t.web.reload(); }
             buildMenu();
         });
-        addRow(p, false, 14, "Ad block", blockAds ? "On" : "Off", v -> { blockAds = !blockAds; sp.edit().putBoolean("ads", blockAds).apply(); applyAdsAll(); buildMenu(); });
-        addRow(p, false, 15, "Settings", null, v -> buildSettings());
-        addRow(p, true, 16, "Clear data", null, v -> {
+        addRow(p, false, 15, "Ad block", blockAds ? "On" : "Off", v -> { blockAds = !blockAds; sp.edit().putBoolean("ads", blockAds).apply(); applyAdsAll(); buildMenu(); });
+        addRow(p, false, 16, "Settings", null, v -> buildSettings());
+        addRow(p, true, 17, "Clear data", null, v -> {
             CookieManager.getInstance().removeAllCookies(null); WebStorage.getInstance().deleteAllData();
             for (Tab x : tabs) if (x.web != null) x.web.clearCache(true);
             sp.edit().remove("hist").apply(); toast("Cleared");
@@ -2110,6 +2128,101 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ================= maps & turn-by-turn navigation =================
+    FrameLayout mapsLayer; WebView mapsWv; boolean mapsOpen;
+    android.location.LocationManager locMgr; android.location.LocationListener locL;
+    android.speech.tts.TextToSpeech tts; boolean ttsReady;
+
+    class MapsBridge {
+        @JavascriptInterface public void close() { runOnUiThread(() -> closeMaps()); }
+        @JavascriptInterface public void startLocation() { runOnUiThread(() -> startLoc()); }
+        @JavascriptInterface public void stopLocation() { runOnUiThread(() -> stopLoc()); }
+        @JavascriptInterface public void speak(final String t) {
+            runOnUiThread(() -> { if (tts != null && ttsReady) tts.speak(t, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "storm-nav"); });
+        }
+        @JavascriptInterface public void keepAwake(final boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+        @JavascriptInterface public void event(final String n) {
+            runOnUiThread(() -> { if ("open".equals(n)) ach("maps", 1); else if ("route".equals(n)) ach("maps_route", 1); else if ("nav".equals(n)) ach("maps_nav", 1); });
+        }
+    }
+
+    void openMaps() {
+        endEdit();
+        if (tts == null) tts = new android.speech.tts.TextToSpeech(this, st -> {
+            ttsReady = st == android.speech.tts.TextToSpeech.SUCCESS;
+            if (ttsReady) tts.setLanguage(Locale.getDefault());
+        });
+        if (mapsLayer == null) {
+            mapsLayer = new FrameLayout(this);
+            mapsWv = new WebView(this);
+            WebSettings ws = mapsWv.getSettings();
+            ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setAllowFileAccess(true);
+            mapsWv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            mapsWv.addJavascriptInterface(new MapsBridge(), "StormMaps");
+            mapsWv.setWebViewClient(new WebViewClient());
+            mapsLayer.addView(mapsWv, new FrameLayout.LayoutParams(-1, -1));
+            wrapper.addView(mapsLayer, new FrameLayout.LayoutParams(-1, -1));
+        }
+        mapsLayer.setBackgroundColor(PAPER); mapsWv.setBackgroundColor(PAPER);
+        mapsLayer.setPadding(0, topInset, 0, botInset);
+        mapsWv.loadUrl("file:///android_asset/maps/index.html?oled=" + (oled ? 1 : 0) + "&mini=" + (mini ? 1 : 0) + "&acc=" + Uri.encode(String.format("#%06X", accentColor() & 0xFFFFFF)));
+        mapsOpen = true; showOverlay(mapsLayer); confirmH();
+    }
+
+    void closeMaps() {
+        if (!mapsOpen) return;
+        mapsOpen = false; stopLoc();
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        hideOverlay(mapsLayer);
+        if (mapsWv != null) mapsWv.loadUrl("about:blank");
+    }
+
+    void startLoc() {
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION}, 31);
+            return;
+        }
+        locMgr = (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        if (locMgr == null) return;
+        if (locL == null) locL = new android.location.LocationListener() {
+            @Override public void onLocationChanged(android.location.Location l) { pushLoc(l); }
+            @Override public void onStatusChanged(String p, int s, Bundle b) { }
+            @Override public void onProviderEnabled(String p) { }
+            @Override public void onProviderDisabled(String p) { }
+        };
+        try {
+            boolean any = false;
+            for (String pr : new String[]{android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER}) {
+                if (locMgr.isProviderEnabled(pr)) {
+                    locMgr.requestLocationUpdates(pr, 1000, 2, locL, Looper.getMainLooper()); any = true;
+                    android.location.Location last = locMgr.getLastKnownLocation(pr); if (last != null) pushLoc(last);
+                }
+            }
+            if (!any && mapsWv != null) mapsWv.evaluateJavascript("window.stormLocError&&window.stormLocError('turn on location in your phone settings')", null);
+        } catch (SecurityException e) { }
+    }
+
+    void stopLoc() { try { if (locMgr != null && locL != null) locMgr.removeUpdates(locL); } catch (Exception e) { } }
+
+    void pushLoc(android.location.Location l) {
+        if (mapsWv == null) return;
+        mapsWv.evaluateJavascript("window.stormLoc&&window.stormLoc(" + l.getLatitude() + "," + l.getLongitude() + "," + l.getAccuracy() + ","
+            + (l.hasSpeed() ? String.valueOf(l.getSpeed()) : "null") + "," + (l.hasBearing() ? String.valueOf(l.getBearing()) : "null") + ")", null);
+    }
+
+    @Override public void onRequestPermissionsResult(int rc, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(rc, perms, res);
+        if (rc == 31) {
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startLoc();
+            else if (mapsWv != null) mapsWv.evaluateJavascript("window.stormLocError&&window.stormLocError('location permission denied')", null);
+        }
+    }
+
     // ================= offline mini-games =================
     FrameLayout gamesLayer; WebView gamesWv; boolean gamesOpen;
 
@@ -2156,6 +2269,9 @@ public class MainActivity extends Activity {
         {"ads10", "ADS", "Ad dodger", "Let Storm block 10 ads or trackers. Just browse with Ad block on.", "10", "site"},
         {"ai", "AI", "Curious mind", "Open the AI assistant from Home or the menu. That's all.", "1", "ai"},
         {"games", "PLAY", "Player one", "Open Games and start any game.", "1", "games"},
+        {"maps", "MAP", "Wayfinder", "Open Maps from Home or the menu. That's all.", "1", "maps"},
+        {"maps_route", "GPS", "Navigator", "Get directions: open Maps, search for a place and tap it.", "1", "maps"},
+        {"maps_nav", "ROAD", "Road tripper", "Open Maps, pick a place and tap Start for turn-by-turn directions.", "1", "maps"},
         {"game_score", "WIN", "High scorer", "Do well in a game: Snake 5, a 128 tile in 2048, 3 pipes in Flap, finish Memory, or draw Tic-Tac-Toe.", "1", "games"},
         {"private", "HIDE", "Incognito", "Open a private tab: MENU \u2192 Private tab.", "1", "private"},
         {"minimize", "MIN", "Out of the way", "Minimize a page: open one, then long-press TABS.", "1", "tabs"},
@@ -2265,6 +2381,7 @@ public class MainActivity extends Activity {
             else if (act.equals("settings")) { endEdit(); buildSettings(); showOverlay(library); }
             else if (act.equals("ai")) openAi();
             else if (act.equals("games")) openGames();
+            else if (act.equals("maps")) openMaps();
             else if (act.equals("update")) checkUpdate(true);
             else if (act.equals("tour")) showIntro(false);
         }, 380);
@@ -2342,6 +2459,7 @@ public class MainActivity extends Activity {
 
     // what changed, newest first: version, glyph, title, body
     static final String[][] CHANGES = {
+        {"3.17", "MAPS", "Maps and\nnavigation.", "Search places, get drive, bike or walk routes and follow turn-by-turn directions with voice. Open Maps from Home or the menu."},
         {"3.15", "NOTES", "Pictures and\nlinks in notes.", "Add photos to any note with the Photo button, and tap any web address in a note to open the site."},
         {"3.14", "MINI", "A minimalist\ntheme.", "A calm, light look: thin lines, soft colours and light type. Tap Theme in Settings until it says Minimal."},
         {"3.13", "AWARDS", "Achievements.\nEasy to earn.", "Collect badges as you use Storm. Every one says exactly how to get it, and tapping it takes you there. Find them on Home or MENU \u2192 Awards."},

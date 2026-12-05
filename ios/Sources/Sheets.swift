@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import PhotosUI
+import CoreLocation
 
 func hostOf(_ u: String) -> String {
     (URL(string: u)?.host ?? u).replacingOccurrences(of: "www.", with: "")
@@ -97,6 +98,7 @@ struct SheetView: View {
         case .notes: NotesView(b: b, sheet: $sheet)
         case .settings: SettingsView()
         case .games: GamesWeb(onClose: { sheet = nil }, theme: store.theme, accent: gamesAccent())
+        case .maps: MapsWeb(onClose: { sheet = nil }, theme: store.theme, accent: gamesAccent())
         }
     }
 
@@ -139,13 +141,14 @@ struct MenuView: View {
                     }
                     Group {
                         Row(p: p, n: 7, name: "Games", state: "Offline") { kind = .games }
-                        Row(p: p, n: 8, name: "Add bookmark") {
+                        Row(p: p, n: 8, name: "Maps", state: "Navigate") { kind = .maps }
+                        Row(p: p, n: 9, name: "Add bookmark") {
                             let t = b.tab
                             if !t.showHome && !t.priv { store.addBookmark(title: t.title, url: t.url); UINotificationFeedbackGenerator().notificationOccurred(.success) }
                         }
-                        Row(p: p, n: 9, name: "Ad block", state: store.ads ? "On" : "Off") { store.ads.toggle(); b.applyAds() }
-                        Row(p: p, n: 10, name: "Settings") { kind = .settings }
-                        Row(p: p, n: 11, name: "Clear data", last: true) {
+                        Row(p: p, n: 10, name: "Ad block", state: store.ads ? "On" : "Off") { store.ads.toggle(); b.applyAds() }
+                        Row(p: p, n: 11, name: "Settings") { kind = .settings }
+                        Row(p: p, n: 12, name: "Clear data", last: true) {
                             WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: Date(timeIntervalSince1970: 0)) { }
                             store.history = []
                             UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -688,5 +691,101 @@ struct GamesWeb: UIViewRepresentable {
                 else if a == "tick" { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
             }
         }
+    }
+}
+
+// MARK: - maps & turn-by-turn navigation
+
+struct MapsWeb: UIViewRepresentable {
+    let onClose: () -> Void
+    let theme: Int
+    let accent: String
+
+    func makeCoordinator() -> MapsCoordinator { MapsCoordinator(onClose) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.add(context.coordinator, name: "StormMaps")
+        let w = WKWebView(frame: .zero, configuration: cfg)
+        w.isOpaque = false
+        w.backgroundColor = UIColor.clear
+        w.scrollView.bounces = false
+        w.scrollView.isScrollEnabled = false
+        context.coordinator.web = w
+        if let u = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Maps"),
+           var comps = URLComponents(url: u, resolvingAgainstBaseURL: false) {
+            comps.queryItems = [URLQueryItem(name: "oled", value: theme == 1 ? "1" : "0"),
+                                URLQueryItem(name: "mini", value: theme == 2 ? "1" : "0"),
+                                URLQueryItem(name: "acc", value: accent)]
+            if let full = comps.url { w.loadFileURL(full, allowingReadAccessTo: u.deletingLastPathComponent()) }
+        }
+        return w
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: MapsCoordinator) { coordinator.stop() }
+}
+
+final class MapsCoordinator: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate {
+    let onClose: () -> Void
+    let lm = CLLocationManager()
+    weak var web: WKWebView?
+
+    init(_ c: @escaping () -> Void) {
+        onClose = c
+        super.init()
+        lm.delegate = self
+        lm.desiredAccuracy = kCLLocationAccuracyBest
+        lm.distanceFilter = 2
+    }
+
+    func stop() {
+        lm.stopUpdatingLocation()
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        guard let d = m.body as? [String: Any], let a = d["action"] as? String else { return }
+        DispatchQueue.main.async {
+            switch a {
+            case "close": self.stop(); self.onClose()
+            case "startLocation": self.begin()
+            case "stopLocation": self.lm.stopUpdatingLocation()
+            case "keepAwake": UIApplication.shared.isIdleTimerDisabled = (d["on"] as? Bool) ?? false
+            default: break
+            }
+        }
+    }
+
+    private func denied() {
+        web?.evaluateJavaScript("window.stormLocError&&window.stormLocError('location permission denied')")
+    }
+
+    private func begin() {
+        switch lm.authorizationStatus {
+        case .notDetermined: lm.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse, .authorizedAlways: lm.startUpdatingLocation()
+        default: denied()
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        switch m.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways: m.startUpdatingLocation()
+        case .denied, .restricted: denied()
+        default: break
+        }
+    }
+
+    func locationManager(_ m: CLLocationManager, didUpdateLocations locs: [CLLocation]) {
+        guard let l = locs.last else { return }
+        let sp = l.speed >= 0 ? String(l.speed) : "null"
+        let hd = l.course >= 0 ? String(l.course) : "null"
+        web?.evaluateJavaScript("window.stormLoc&&window.stormLoc(\(l.coordinate.latitude),\(l.coordinate.longitude),\(l.horizontalAccuracy),\(sp),\(hd))")
+    }
+
+    func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
+        web?.evaluateJavaScript("window.stormLocError&&window.stormLocError('location error')")
     }
 }

@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 enum ActiveSheet: String, Identifiable {
-    case menu, tabs, bookmarks, history, notes, settings, games
+    case menu, tabs, bookmarks, history, notes, settings, games, maps
     var id: String { rawValue }
 }
 
@@ -232,6 +232,7 @@ struct HomeView: View {
                 }
                 infoGrid(p)
                 cell(p, "Mini games · works offline", "Play now", "Play") { sheet = .games }
+                cell(p, "Maps · routes & voice navigation", "Go places", "Map") { sheet = .maps }
                 LText(s: "No trackers · No clutter", size: 10, color: p.ink.opacity(0.6))
                     .frame(maxWidth: .infinity)
                     .padding(.top, 8)

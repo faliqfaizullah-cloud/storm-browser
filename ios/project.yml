@@ -17,6 +17,8 @@ targets:
       - path: Assets.xcassets
       - path: Games
         type: folder
+      - path: Maps
+        type: folder
     info:
       path: Info.plist
       properties:
@@ -35,6 +37,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
+        NSLocationWhenInUseUsageDescription: Storm uses your location to show you on the map and give turn-by-turn directions.
         UIBackgroundModes:
           - audio
     settings:

@@ -276,6 +276,7 @@ function homeHTML(priv) {
     <div class="wide2">
       <div class="blockcell" data-act="google"><div class="l"><div class="L">Google account</div><div class="D">Sign in</div></div><div class="g D">G</div></div>
       <div class="blockcell" data-act="games"><div class="l"><div class="L">Mini games · offline</div><div class="D">Play now</div></div><div class="g D" style="font-size:22px">Play</div></div>
+      <div class="blockcell" data-act="maps"><div class="l"><div class="L">Maps · routes & voice navigation</div><div class="D">Go places</div></div><div class="g D" style="font-size:22px">Map</div></div>
       <div class="blockcell" data-act="awards"><div class="l"><div class="L">Achievements · easy to earn</div><div class="D">Awards</div></div><div class="g D" style="font-size:22px">${achDoneCount()}/${ACH.length}</div></div>
       <div class="blockcell" data-act="ai"><div class="l"><div class="L">AI assistant · ${esc(AIS[S.aiSel || 0][0])}</div><div class="D">Ask anything</div></div><div class="g D" style="background:${acc};color:#111">AI</div></div>
     </div>
@@ -299,10 +300,10 @@ function renderMenu() {
   const t = T();
   openSheet('menu', `<h2 class="D stitle">Menu</h2><div class="panel">
     ${row(1, 'New tab', '', 'newtab')}${row(2, 'Private tab', '', 'newprivate')}${row(3, 'Notes', '', 'notes')}
-    ${row(4, 'AI assistant', '', 'ai')}${row(5, 'Minimize tab', 'Ctrl+M', 'minimize')}${row(6, 'Games', 'Offline', 'games')}${row(7, 'Awards', achDoneCount() + '/' + ACH.length, 'awards')}${row(8, 'Bookmarks', '', 'bookmarks')}${row(9, 'History', '', 'history')}
-    ${row(10, 'Add bookmark', '', 'bookmark')}${row(11, 'Find in page', '', 'find')}
-    ${row(12, 'Full screen', 'F11', 'fullscreen')}${row(13, 'Ad block', S.settings.ads ? 'On' : 'Off', 'toggleads2')}
-    ${row(14, 'Settings', '', 'settings')}${row(15, 'Check for updates', 'v' + appVersion, 'update')}${row(16, 'Clear data', '', 'cleardata')}
+    ${row(4, 'AI assistant', '', 'ai')}${row(5, 'Minimize tab', 'Ctrl+M', 'minimize')}${row(6, 'Games', 'Offline', 'games')}${row(7, 'Maps', 'Navigate', 'maps')}${row(8, 'Awards', achDoneCount() + '/' + ACH.length, 'awards')}${row(9, 'Bookmarks', '', 'bookmarks')}${row(10, 'History', '', 'history')}
+    ${row(11, 'Add bookmark', '', 'bookmark')}${row(12, 'Find in page', '', 'find')}
+    ${row(13, 'Full screen', 'F11', 'fullscreen')}${row(14, 'Ad block', S.settings.ads ? 'On' : 'Off', 'toggleads2')}
+    ${row(15, 'Settings', '', 'settings')}${row(16, 'Check for updates', 'v' + appVersion, 'update')}${row(17, 'Clear data', '', 'cleardata')}
   </div>`);
 }
 function renderBookmarks() {
@@ -554,6 +555,7 @@ let introIdx = 0, introTimer = null, introTyper = null, introFirst = false, intr
 
 // what changed, newest first: version, glyph, title, body
 const CHANGES = [
+  ['3.17', 'MAPS', 'Maps and\nnavigation.', 'Search places, get drive, bike or walk routes and follow turn-by-turn directions with voice. Open Maps from Home or the menu.'],
   ['3.15', 'NOTES', 'Pictures and\nlinks in notes.', 'Add photos to any note — click Photo, paste, or drop them in — and click any web address in a note to open the site.'],
   ['3.14', 'MINI', 'A minimalist\ntheme.', 'A calm, light look: thin lines, soft colours and light type. Settings → Theme → Minimal.'],
   ['3.13', 'AWARDS', 'Achievements.\nEasy to earn.', 'Collect badges as you use Storm. Every one says exactly how to get it, and clicking it takes you there. Find them on Home or Menu → Awards.'],
@@ -646,10 +648,18 @@ function openGames() {
   $('#gframe').src = 'games/index.html?oled=' + (S.settings.oled ? 1 : 0) + '&mini=' + ((S.settings.theme | 0) === 2 ? 1 : 0) + '&acc=' + encodeURIComponent(ACC[S.settings.acc] || ACC[0]);
   $('#games').classList.add('on'); setTimeout(() => { try { $('#gframe').focus(); } catch (e) { } }, 100);
 }
+function openMaps() {
+  closeSheet();
+  $('#mframe').src = 'maps/index.html?oled=' + (S.settings.oled ? 1 : 0) + '&mini=' + ((S.settings.theme | 0) === 2 ? 1 : 0) + '&acc=' + encodeURIComponent(getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#FF5500');
+  $('#maps').classList.add('on'); setTimeout(() => { try { $('#mframe').focus(); } catch (e) { } }, 100);
+}
+function closeMaps() { $('#maps').classList.remove('on'); $('#mframe').src = 'about:blank'; }
 function closeGames() { $('#games').classList.remove('on'); $('#gframe').src = 'about:blank'; }
 window.addEventListener('message', e => {
   const d = e.data; if (!d) return;
-  if (d.stormGames === 'close') closeGames();
+  if (d.stormMaps === 'close') closeMaps();
+  else if (d.stormMaps === 'event') { if (d.name === 'open') ach('maps'); else if (d.name === 'route') ach('maps_route'); else if (d.name === 'nav') ach('maps_nav'); }
+  else if (d.stormGames === 'close') closeGames();
   else if (d.stormGames === 'event') { if (d.name === 'play') ach('games'); else if (d.name === 'score') ach('game_score'); }
 });
 
@@ -665,6 +675,9 @@ const ACH = [
   ['ads10', 'ADS', 'Ad dodger', 'Let Storm block 10 ads or trackers. Just browse with Ad block on.', 10, 'site'],
   ['ai', 'AI', 'Curious mind', 'Open the AI assistant (Ctrl+Shift+A). That\'s all.', 1, 'ai'],
   ['games', 'PLAY', 'Player one', 'Open Games and start any game.', 1, 'games'],
+  ['maps', 'MAP', 'Wayfinder', 'Open Maps from Home or the menu. That\'s all.', 1, 'maps'],
+  ['maps_route', 'GPS', 'Navigator', 'Get directions: open Maps, search for a place and click it.', 1, 'maps'],
+  ['maps_nav', 'ROAD', 'Road tripper', 'Open Maps, pick a place and click Start for turn-by-turn directions.', 1, 'maps'],
   ['game_score', 'WIN', 'High scorer', 'Do well in a game: Snake 5, a 128 tile in 2048, 3 pipes in Flap, finish Memory, or draw Tic-Tac-Toe.', 1, 'games'],
   ['private', 'HIDE', 'Incognito', 'Open a private tab: Ctrl+Shift+N.', 1, 'private'],
   ['minimize', 'MIN', 'Out of the way', 'Minimize a page: open one, then press Ctrl+M.', 1, 'minimize'],
@@ -724,6 +737,7 @@ function achAction(act) {
   else if (act === 'settings') renderSettings();
   else if (act === 'ai') renderAI();
   else if (act === 'games') openGames();
+  else if (act === 'maps') openMaps();
   else if (act === 'update') checkUpdate(true);
   else if (act === 'tour') showIntro(false);
 }
@@ -742,6 +756,7 @@ async function pickImage(name, w) { try { return await storm.pickImage(name, w);
 const ACT = {
   tabsel: a => select(+a.dataset.i),
   games: openGames,
+  maps: openMaps,
   awards: renderAch,
   achgo: a => { closeSheet(); setTimeout(() => achAction(a.dataset.a), 300); },
   tabmin: (a, e) => { e.stopPropagation(); minimizeTab(tabs[+a.dataset.i]); },
@@ -899,7 +914,7 @@ function command(c) {
   else if (c === 'ai') renderAI();
   else if (c === 'fullscreen') storm.fullscreen();
   else if (c === 'zoomin') zoom(.1); else if (c === 'zoomout') zoom(-.1); else if (c === 'zoom0') zoom(0);
-  else if (c === 'esc') { if ($('#games').classList.contains('on')) { closeGames(); return; } closeSheet(); if ($('#notes').classList.contains('on')) closeNotes(); closeFind(); }
+  else if (c === 'esc') { if ($('#maps').classList.contains('on')) { closeMaps(); return; } if ($('#games').classList.contains('on')) { closeGames(); return; } closeSheet(); if ($('#notes').classList.contains('on')) closeNotes(); closeFind(); }
 }
 document.addEventListener('keydown', e => {
   if ($('#intro')) {
