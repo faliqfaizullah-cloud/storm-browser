@@ -82,6 +82,10 @@ body.mini .btns button{text-transform:none;font-weight:500}
 #pop{position:absolute;z-index:9;display:none;min-width:200px;max-height:70vh;overflow:auto}
 #pop button{display:block;width:100%;text-align:left;border:0;border-bottom:var(--lw) solid var(--ink);background:var(--paper);color:var(--ink);padding:11px 12px;font:inherit;font-weight:800;font-size:15px;cursor:pointer;text-transform:uppercase}
 body.mini #pop button{text-transform:none;font-weight:500}
+body.pip #top,body.pip #ctrl,body.pip #lay,body.pip #sheet,body.pip #attr,body.pip #pop,body.pip #eta .tag,body.pip #nav .ni,body.pip #eta .lim{display:none!important}
+body.pip #nav{left:4px;right:4px;top:4px;padding:6px 8px}
+body.pip #nav .nd{font-size:24px}body.pip #nav .arrow{font-size:30px}
+body.pip #eta{left:4px;right:4px;bottom:4px;padding:5px 8px}body.pip #eta .big{font-size:18px}
 #pop button:last-child{border-bottom:0}
 #pop .t{padding:9px 12px;border-bottom:var(--lw) solid var(--ink);font-size:13px;opacity:.85;line-height:1.35}
 #toast{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;font-weight:800;font-size:13px;z-index:20;display:none;max-width:90%;text-align:center}
@@ -128,7 +132,7 @@ body.mini #pop button{text-transform:none;font-weight:500}
     event(n) { try { if (AND) AND.event(n); else if (IOS) IOS.postMessage({ action: 'event', name: n }); else parent.postMessage({ stormMaps: 'event', name: n }, '*'); } catch (e) { } },
     speak(t) {
       try {
-        if (AND) AND.speak(t);
+        if (AND) AND.speak(t); else if (IOS) IOS.postMessage({ action: 'speak', text: t });
         else if (window.speechSynthesis) { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(t)); }
       } catch (e) { }
     },
@@ -138,6 +142,7 @@ body.mini #pop button{text-transform:none;font-weight:500}
         else if (navigator.wakeLock) { if (on) navigator.wakeLock.request('screen').then(l => { wake = l; }).catch(() => { }); else if (wake) { wake.release(); wake = null; } }
       } catch (e) { }
     },
+    navStatus(title, text, on) { try { if (AND) AND.navStatus(title, text, on); } catch (e) { } },
     share(text) { try { if (AND) AND.share(text); else if (IOS) IOS.postMessage({ action: 'share', text }); else parent.postMessage({ stormMaps: 'share', text }, '*'); } catch (e) { } },
     open(url) { try { if (AND) AND.openUrl(url); else if (IOS) IOS.postMessage({ action: 'open', url }); else parent.postMessage({ stormMaps: 'open', url }, '*'); } catch (e) { } }
   };
@@ -525,6 +530,13 @@ body.mini #pop button{text-transform:none;font-weight:500}
       limit = w ? parseSpeed(w.tags.maxspeed) : null;
     }).catch(() => { });
   }
+  let lastStatus = '';
+  function pushStatus(title) {
+    if (!nav) return;
+    const r = nav.route, rem = Math.max(0, r.total - nav.along), secs = r.dur * (r.total ? rem / r.total : 0), eta = new Date(Date.now() + secs * 1000);
+    const text = 'Arrive ' + eta.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' · ' + fmtTime(secs) + ' · ' + fmtDist(rem);
+    const k = title + '|' + text; if (k === lastStatus) return; lastStatus = k; native.navStatus(title, text, true);
+  }
   function navUpdate() {
     if (!nav || nav.arrived) return;
     const r = nav.route, pr = progress(r, [me.lat, me.lon], nav.hint); nav.hint = pr.idx; nav.along = pr.along;
@@ -541,6 +553,7 @@ body.mini #pop button{text-transform:none;font-weight:500}
     limitCheck();
     const kmh = me.speed != null ? me.speed * 3.6 : null, over = limit != null && kmh != null && kmh > limit + 5;
     if (over && now - overSaid > 40000 && kmh > limit + 8) { overSaid = now; say('Slow down. The speed limit is ' + (imperial ? Math.round(limit / 1.609344) : limit)); }
+    pushStatus(arrowFor(next) + ' ' + fmtDist(toNext) + ' · ' + instruction(next));
     $('#narrow').textContent = arrowFor(next); $('#ndist').textContent = fmtDist(toNext); $('#ninstr').textContent = instruction(next);
     const secs = r.dur * (r.total ? rem / r.total : 0), eta = new Date(now + secs * 1000);
     const spd = kmh != null ? Math.round(kmh * (imperial ? 0.621371 : 1)) : '–';
@@ -559,7 +572,7 @@ body.mini #pop button{text-transform:none;font-weight:500}
     setTimeout(endNav, 6000);
   }
   function endNav() {
-    if (!nav) return; nav = null; follow = false; headingUp = false; view.b = 0; native.awake(false);
+    if (!nav) return; nav = null; native.navStatus('', '', false); lastStatus = ''; follow = false; headingUp = false; view.b = 0; native.awake(false);
     $('#nav').style.display = 'none'; $('#eta').style.display = 'none'; $('#top').style.display = 'flex';
     renderSheet(); redraw();
   }
@@ -677,6 +690,8 @@ body.mini #pop button{text-transform:none;font-weight:500}
   });
 
   // ---------- chrome ----------
+  window.stormEndNav = function () { endNav(); };
+  window.stormPip = function (on) { document.body.classList.toggle('pip', !!on); setTimeout(resize, 150); };
   $('#done').onclick = () => native.close();
   window.stormBack = function () {
     if ($('#pop').style.display === 'block') { $('#pop').style.display = 'none'; return 1; }

@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 import PhotosUI
 import CoreLocation
+import AVFoundation
 
 func hostOf(_ u: String) -> String {
     (URL(string: u)?.host ?? u).replacingOccurrences(of: "www.", with: "")
@@ -732,6 +733,7 @@ final class MapsCoordinator: NSObject, WKScriptMessageHandler, CLLocationManager
     let onClose: () -> Void
     let onOpen: (String) -> Void
     let lm = CLLocationManager()
+    let speech = AVSpeechSynthesizer()
     weak var web: WKWebView?
 
     init(_ c: @escaping () -> Void, _ o: @escaping (String) -> Void) {
@@ -741,6 +743,9 @@ final class MapsCoordinator: NSObject, WKScriptMessageHandler, CLLocationManager
         lm.delegate = self
         lm.desiredAccuracy = kCLLocationAccuracyBest
         lm.distanceFilter = 2
+        lm.allowsBackgroundLocationUpdates = true
+        lm.pausesLocationUpdatesAutomatically = false
+        lm.showsBackgroundLocationIndicator = true
     }
 
     func stop() {
@@ -756,11 +761,22 @@ final class MapsCoordinator: NSObject, WKScriptMessageHandler, CLLocationManager
             case "startLocation": self.begin()
             case "stopLocation": self.lm.stopUpdatingLocation()
             case "keepAwake": UIApplication.shared.isIdleTimerDisabled = (d["on"] as? Bool) ?? false
+            case "speak": if let t = d["text"] as? String { self.speak(t) }
             case "share": if let t = d["text"] as? String { self.share(t) }
             case "open": if let u = d["url"] as? String { self.openLink(u) }
             default: break
             }
         }
+    }
+
+    private func speak(_ t: String) {
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+        try? s.setActive(true)
+        speech.stopSpeaking(at: .immediate)
+        let u = AVSpeechUtterance(string: t)
+        u.voice = AVSpeechSynthesisVoice(language: Locale.preferredLanguages.first ?? "en-US")
+        speech.speak(u)
     }
 
     private func share(_ t: String) {

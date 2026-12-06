@@ -488,7 +488,7 @@ public class MainActivity extends Activity {
         for (Tab t : tabs) if (t.web != null) t.web.destroy();
         if (gamesWv != null) gamesWv.destroy();
         if (mapsWv != null) mapsWv.destroy();
-        stopLoc(); if (tts != null) tts.shutdown();
+        stopLoc(); stopService(new Intent(this, NavService.class)); if (tts != null) tts.shutdown();
         inst = null; hnd.removeCallbacks(mediaStop);
         try { stopService(new Intent(this, MediaService.class)); } catch (Throwable e) { }
         io.shutdown(); super.onDestroy();
@@ -2129,7 +2129,7 @@ public class MainActivity extends Activity {
     }
 
     // ================= maps & turn-by-turn navigation =================
-    FrameLayout mapsLayer; WebView mapsWv; boolean mapsOpen;
+    FrameLayout mapsLayer; WebView mapsWv; boolean mapsOpen, navActive, askedNotif;
     android.location.LocationManager locMgr; android.location.LocationListener locL;
     android.speech.tts.TextToSpeech tts; boolean ttsReady;
 
@@ -2144,6 +2144,17 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+        @JavascriptInterface public void navStatus(final String title, final String text, final boolean active) {
+            runOnUiThread(() -> {
+                navActive = active;
+                if (!active) { stopService(new Intent(MainActivity.this, NavService.class)); return; }
+                if (Build.VERSION.SDK_INT >= 33 && !askedNotif && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    askedNotif = true; requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 32);
+                }
+                Intent i = new Intent(MainActivity.this, NavService.class).setAction("update").putExtra("title", title).putExtra("text", text);
+                try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i); } catch (Exception e) { }
             });
         }
         @JavascriptInterface public void share(final String t) {
@@ -2188,7 +2199,7 @@ public class MainActivity extends Activity {
 
     void closeMaps() {
         if (!mapsOpen) return;
-        mapsOpen = false; stopLoc();
+        mapsOpen = false; stopLoc(); navActive = false; stopService(new Intent(this, NavService.class));
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideOverlay(mapsLayer);
         if (mapsWv != null) mapsWv.loadUrl("about:blank");
@@ -3156,6 +3167,29 @@ public class MainActivity extends Activity {
             Intent i = new Intent(this, MediaService.class); i.putExtra("title", title == null ? "Playing" : title); i.putExtra("playing", playing);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
         } catch (Throwable e) { }
+    }
+
+    static void navCmd() {
+        final MainActivity a = inst;
+        if (a != null) a.runOnUiThread(() -> { if (a.mapsWv != null) a.mapsWv.evaluateJavascript("window.stormEndNav&&window.stormEndNav()", null); });
+    }
+
+    // while navigating, leaving the app shrinks Maps into a floating picture-in-picture window
+    @Override protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (mapsOpen && navActive && Build.VERSION.SDK_INT >= 26) {
+            try { enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(9, 16)).build()); } catch (Exception e) { }
+        }
+    }
+
+    @Override public void onPictureInPictureModeChanged(boolean pip, android.content.res.Configuration cfg) {
+        super.onPictureInPictureModeChanged(pip, cfg);
+        if (mapsWv != null) mapsWv.evaluateJavascript("window.stormPip&&window.stormPip(" + pip + ")", null);
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (navActive && mapsWv != null) { mapsWv.resumeTimers(); }
     }
 
     static void cmd(final String c) { final MainActivity a = inst; if (a != null) a.runOnUiThread(() -> a.mediaCmd(c)); }

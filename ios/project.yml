@@ -40,6 +40,7 @@ targets:
         NSLocationWhenInUseUsageDescription: Storm uses your location to show you on the map and give turn-by-turn directions.
         UIBackgroundModes:
           - audio
+          - location
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.storm.browser.ios
