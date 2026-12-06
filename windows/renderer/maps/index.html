@@ -13,8 +13,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var
   font-family:'Bahnschrift','Roboto Condensed','AvenirNextCondensed-DemiBold','sans-serif-condensed','Arial Narrow',sans-serif}
 #app{position:absolute;inset:0}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;background:#d9d6cf}
-body.oled #map{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.92)}
-body.mini #map{filter:grayscale(.5) brightness(1.04)}
+#map.inv{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.92)}
+#map.gray{filter:grayscale(.5) brightness(1.04)}
 .D{font-weight:900;text-transform:uppercase;letter-spacing:-.01em;line-height:.9;font-stretch:condensed}
 .L{font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:12px;font-stretch:condensed}
 body.mini .D{font-weight:300;text-transform:none;letter-spacing:0;line-height:1.05;font-stretch:normal}
@@ -27,6 +27,7 @@ body.mini .tag{text-transform:none;font-weight:500}
 .row{display:flex;gap:8px;align-items:stretch}
 #q{flex:1;min-width:0;border:var(--lw) solid var(--ink);background:var(--paper);color:var(--ink);padding:12px;font:inherit;font-size:18px;font-weight:700;outline:0;user-select:text;-webkit-user-select:text}
 #results{display:none;max-height:42vh;overflow:auto}
+#results .h{padding:7px 12px;background:var(--ink);color:var(--paper)}
 #results .r{padding:11px 12px;border-bottom:var(--lw) solid var(--ink);cursor:pointer}
 #results .r:last-child{border-bottom:0}
 #results .r b{display:block;font-size:17px}
@@ -37,11 +38,14 @@ body.mini .chip{text-transform:none;font-weight:500}
 .chip.on{background:var(--ink);color:var(--paper)}
 .chip.acc{background:var(--acc);color:#111}
 #ctrl{position:absolute;right:10px;bottom:24px;z-index:5;display:flex;flex-direction:column;gap:8px}
-#ctrl button{width:48px;height:48px;border:var(--lw) solid var(--ink);background:var(--paper);color:var(--ink);font:inherit;font-size:24px;font-weight:900;cursor:pointer}
+#ctrl button{width:48px;height:48px;border:var(--lw) solid var(--ink);background:var(--paper);color:var(--ink);font:inherit;font-size:22px;font-weight:900;cursor:pointer}
 #ctrl button:active{background:var(--ink);color:var(--paper)}
-#sheet{position:absolute;left:10px;right:10px;bottom:10px;z-index:6;display:none;padding:12px}
+#cmp span{display:inline-block;transition:transform .2s}
+#lay{position:absolute;right:66px;bottom:24px;z-index:8;display:none;padding:10px;width:230px}
+#lay .L{margin:6px 0 4px;opacity:.7}
+#sheet{position:absolute;left:10px;right:10px;bottom:10px;z-index:6;display:none;padding:12px;max-height:72vh;overflow:auto}
 #sheet h2{margin:0;font-size:34px}
-.segs{display:flex;border:var(--lw) solid var(--ink);margin:10px 0}
+.segs{display:flex;border:var(--lw) solid var(--ink);margin:8px 0}
 .segs button{flex:1;border:0;border-right:var(--lw) solid var(--ink);background:none;color:var(--ink);padding:10px 4px;font:inherit;font-weight:800;font-size:14px;cursor:pointer;text-transform:uppercase}
 body.mini .segs button{text-transform:none;font-weight:500}
 .segs button:last-child{border-right:0}
@@ -50,10 +54,17 @@ body.mini .segs button{text-transform:none;font-weight:500}
 .alt{flex:none;border:var(--lw) solid var(--ink);padding:8px 12px;cursor:pointer}
 .alt.on{background:var(--acc);color:#111}
 .alt b{font-size:18px;display:block}
-.btns{display:flex;gap:8px}
-.btns button{flex:1;padding:14px;border:var(--lw) solid var(--ink);font:inherit;font-weight:900;font-size:16px;cursor:pointer;text-transform:uppercase;background:var(--paper);color:var(--ink)}
+.btns{display:flex;gap:6px}
+.btns button{flex:1;padding:13px 4px;border:var(--lw) solid var(--ink);font:inherit;font-weight:900;font-size:15px;cursor:pointer;text-transform:uppercase;background:var(--paper);color:var(--ink)}
 body.mini .btns button{text-transform:none;font-weight:500}
 .btns .go{background:var(--acc);color:#111}
+.mini2{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.mini2 .chip{padding:6px 10px;font-size:12px}
+.info{font-size:14px;margin:4px 0 6px;opacity:.85;line-height:1.35}
+.stop{display:flex;align-items:center;gap:8px;border:var(--lw) solid var(--ink);padding:6px 8px;margin:4px 0;font-size:14px}
+.stop b{width:22px;height:22px;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;font-size:12px}
+.stop span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.stop i{font-style:normal;cursor:pointer;padding:0 6px;font-weight:900}
 #steps{display:none;max-height:36vh;overflow:auto;margin-top:10px;border:var(--lw) solid var(--ink)}
 #steps div{display:flex;gap:10px;padding:9px 10px;border-bottom:var(--lw) solid var(--ink);font-size:15px}
 #steps div:last-child{border-bottom:0}
@@ -65,14 +76,16 @@ body.mini .btns button{text-transform:none;font-weight:500}
 #nav .arrow{float:right;font-size:56px;font-weight:900;line-height:1;color:var(--acc)}
 #eta{position:absolute;left:10px;right:10px;bottom:10px;z-index:7;display:none;padding:10px 12px;align-items:center;gap:12px}
 #eta .big{font-size:30px}
+#eta .big.over{color:#e0231b}
 #eta .sp{margin-left:auto;text-align:right}
-#pop{position:absolute;z-index:9;display:none;min-width:190px}
+.lim{width:46px;height:46px;border-radius:50%;border:5px solid #d11;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;flex:none}
+#pop{position:absolute;z-index:9;display:none;min-width:200px;max-height:70vh;overflow:auto}
 #pop button{display:block;width:100%;text-align:left;border:0;border-bottom:var(--lw) solid var(--ink);background:var(--paper);color:var(--ink);padding:11px 12px;font:inherit;font-weight:800;font-size:15px;cursor:pointer;text-transform:uppercase}
 body.mini #pop button{text-transform:none;font-weight:500}
 #pop button:last-child{border-bottom:0}
-#pop .t{padding:9px 12px;border-bottom:var(--lw) solid var(--ink);font-size:13px;opacity:.75}
+#pop .t{padding:9px 12px;border-bottom:var(--lw) solid var(--ink);font-size:13px;opacity:.85;line-height:1.35}
 #toast{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;font-weight:800;font-size:13px;z-index:20;display:none;max-width:90%;text-align:center}
-#attr{position:absolute;left:6px;bottom:2px;font-size:10px;opacity:.7;z-index:4;background:rgba(255,255,255,.7);color:#111;padding:1px 4px}
+#attr{position:absolute;left:6px;bottom:2px;font-size:10px;opacity:.75;z-index:4;background:rgba(255,255,255,.75);color:#111;padding:1px 4px;max-width:60%}
 </style>
 </head>
 <body>
@@ -84,12 +97,13 @@ body.mini #pop button{text-transform:none;font-weight:500}
     <div class="chips" id="chips"></div>
   </div>
   <div id="nav"><div class="arrow" id="narrow"></div><div class="nd D" id="ndist"></div><div class="ni" id="ninstr"></div></div>
-  <div id="ctrl"><button id="zin">+</button><button id="zout">−</button><button id="loc" title="My location">◎</button></div>
+  <div id="ctrl"><button id="zin">+</button><button id="zout">−</button><button id="cmp" title="North up / heading up"><span>▲</span></button><button id="lyr" title="Map layers">▤</button><button id="loc" title="My location">◎</button></div>
+  <div class="box" id="lay"></div>
   <div class="box" id="sheet"></div>
   <div class="box" id="eta"></div>
   <div class="box" id="pop"></div>
   <div id="toast"></div>
-  <div id="attr">© OpenStreetMap contributors</div>
+  <div id="attr"></div>
 </div>
 <script>
 (function () {
@@ -123,7 +137,9 @@ body.mini #pop button{text-transform:none;font-weight:500}
         if (AND) AND.keepAwake(on); else if (IOS) IOS.postMessage({ action: 'keepAwake', on });
         else if (navigator.wakeLock) { if (on) navigator.wakeLock.request('screen').then(l => { wake = l; }).catch(() => { }); else if (wake) { wake.release(); wake = null; } }
       } catch (e) { }
-    }
+    },
+    share(text) { try { if (AND) AND.share(text); else if (IOS) IOS.postMessage({ action: 'share', text }); else parent.postMessage({ stormMaps: 'share', text }, '*'); } catch (e) { } },
+    open(url) { try { if (AND) AND.openUrl(url); else if (IOS) IOS.postMessage({ action: 'open', url }); else parent.postMessage({ stormMaps: 'open', url }, '*'); } catch (e) { } }
   };
 
   // ---------- geo maths (also unit-tested) ----------
@@ -137,6 +153,7 @@ body.mini #pop button{text-transform:none;font-weight:500}
   const latToY = (lat, z) => { const s = Math.sin(rad(lat)); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * Math.pow(2, z); };
   const xToLon = (x, z) => x / Math.pow(2, z) * 360 - 180;
   const yToLat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / Math.pow(2, z); return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
+  const rot = (dx, dy, ang) => { const c = Math.cos(ang), s = Math.sin(ang); return [dx * c - dy * s, dx * s + dy * c]; };
   function segDist(p, a, b) {
     const kx = Math.cos(rad(p[0])) * 111320, ky = 110540;
     const ax = (a[1] - p[1]) * kx, ay = (a[0] - p[0]) * ky, bx = (b[1] - p[1]) * kx, by = (b[0] - p[0]) * ky;
@@ -150,8 +167,9 @@ body.mini #pop button{text-transform:none;font-weight:500}
     const steps = [];
     r.legs.forEach(l => l.steps.forEach(s => steps.push({
       type: s.maneuver.type, mod: s.maneuver.modifier || '', exit: s.maneuver.exit, name: s.name || '',
-      dist: s.distance, dur: s.duration, loc: [s.maneuver.location[1], s.maneuver.location[0]]
+      dist: s.distance, dur: s.duration, loc: [s.maneuver.location[1], s.maneuver.location[0]], last: false
     })));
+    if (steps.length) steps[steps.length - 1].last = true;
     let acc = 0; steps.forEach(s => { s.start = acc; acc += s.dist; s.end = acc; });
     const total = cum[cum.length - 1] || r.distance, k = acc ? total / acc : 1;
     steps.forEach(s => { s.start *= k; s.end *= k; });
@@ -171,7 +189,9 @@ body.mini #pop button{text-transform:none;font-weight:500}
     let t;
     switch (s.type) {
       case 'depart': t = 'Head out' + on; break;
-      case 'arrive': t = 'You have arrived' + (m && m !== 'straight' ? ', your destination is on the ' + (s.mod.indexOf('left') >= 0 ? 'left' : 'right') : ''); break;
+      case 'arrive':
+        if (s.last === false) { t = 'You have reached your stop'; break; }
+        t = 'You have arrived' + (m && m !== 'straight' ? ', your destination is on the ' + (s.mod.indexOf('left') >= 0 ? 'left' : 'right') : ''); break;
       case 'turn': t = s.mod === 'uturn' ? 'Make a U-turn' + on : 'Turn ' + m + onto; break;
       case 'new name': case 'continue': t = 'Continue' + (m && m !== 'straight' ? ' ' + m : '') + onto; break;
       case 'merge': t = 'Merge ' + m + onto; break;
@@ -198,40 +218,77 @@ body.mini #pop button{text-transform:none;font-weight:500}
     const m = Math.max(1, Math.round(s / 60)); if (m < 60) return m + ' min';
     return Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
   }
-  window.__maps = { haversine, lonToX, latToY, xToLon, yToLat, segDist, buildRoute, progress, instruction, fmtDist, fmtTime };
+  function parseSpeed(v) {
+    if (!v) return null;
+    const m = /^(\d+)\s*(mph|km\/h|kmh)?/i.exec(String(v).trim()); if (!m) return null;
+    let n = +m[1]; if (m[2] && m[2].toLowerCase() === 'mph') n = Math.round(n * 1.609344); return n;
+  }
+  function shareText(name, lat, lon, mode) {
+    const osm = 'https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lon + '#map=17/' + lat + '/' + lon;
+    const g = 'https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lon + '&travelmode=' + ({ car: 'driving', bike: 'bicycling', foot: 'walking' }[mode] || 'driving');
+    return name + '\n' + osm + '\nDirections: ' + g;
+  }
+  window.__maps = { haversine, lonToX, latToY, xToLon, yToLat, rot, segDist, buildRoute, progress, instruction, fmtDist, fmtTime, parseSpeed, shareText };
+
+  // ---------- map layers ----------
+  const LAYERS = {
+    std: { name: 'Map', url: (z, x, y) => 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png', attr: '© OpenStreetMap contributors' },
+    sat: { name: 'Satellite', url: (z, x, y) => 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + z + '/' + y + '/' + x, attr: 'Imagery © Esri, Maxar, Earthstar Geographics' },
+    ter: { name: 'Terrain', url: (z, x, y) => 'https://tile.opentopomap.org/' + z + '/' + x + '/' + y + '.png', attr: '© OpenTopoMap (CC-BY-SA), © OpenStreetMap contributors', max: 17 },
+    dark: { name: 'Dark', url: (z, x, y) => 'https://a.basemaps.cartocdn.com/dark_all/' + z + '/' + x + '/' + y + '.png', attr: '© CARTO, © OpenStreetMap contributors' }
+  };
+  let layer = store.get('layer', 'std'); if (!LAYERS[layer]) layer = 'std';
+  let nightMode = store.get('night', 'auto');
+  const maxZ = () => LAYERS[layer].max || 19;
+  function isNight() { if (nightMode === 'night') return true; if (nightMode === 'day') return false; const h = new Date().getHours(); return h >= 19 || h < 6; }
+  function applyFilters() {
+    const inv = (OLED || isNight()) && (layer === 'std' || layer === 'ter');
+    cvEl.classList.toggle('inv', inv); cvEl.classList.toggle('gray', MINI && layer === 'std' && !inv);
+    $('#attr').textContent = LAYERS[layer].attr;
+  }
 
   // ---------- map renderer ----------
-  const cv = $('#map'), ctx = cv.getContext('2d');
+  const cv = $('#map'), ctx = cv.getContext('2d'), cvEl = cv;
   let W = 0, H = 0, dpr = 1;
   const saved = store.get('view', null);
-  const view = saved || { lat: 3.139, lon: 101.6869, z: 12 };
+  const view = saved || { lat: 3.139, lon: 101.6869, z: 12, b: 0 };
+  view.b = view.b || 0;
   const tiles = new Map(); let pending = false;
   const world = (lat, lon, z) => [lonToX(lon, z) * 256, latToY(lat, z) * 256];
-  function toScreen(lat, lon) { const c = world(view.lat, view.lon, view.z), p = world(lat, lon, view.z); return [W / 2 + p[0] - c[0], H / 2 + p[1] - c[1]]; }
-  function toLatLon(x, y) { const c = world(view.lat, view.lon, view.z); return [yToLat((c[1] + y - H / 2) / 256, view.z), xToLon((c[0] + x - W / 2) / 256, view.z)]; }
-  function clampView() { view.z = Math.max(2, Math.min(19, view.z)); view.lat = Math.max(-84, Math.min(84, view.lat)); }
+  function toScreen(lat, lon) {
+    const c = world(view.lat, view.lon, view.z), p = world(lat, lon, view.z), r = rot(p[0] - c[0], p[1] - c[1], -rad(view.b));
+    return [W / 2 + r[0], H / 2 + r[1]];
+  }
+  function toLatLon(x, y) {
+    const c = world(view.lat, view.lon, view.z), r = rot(x - W / 2, y - H / 2, rad(view.b));
+    return [yToLat((c[1] + r[1]) / 256, view.z), xToLon((c[0] + r[0]) / 256, view.z)];
+  }
+  function setCenterWorld(wx, wy) { view.lat = yToLat(wy / 256, view.z); view.lon = xToLon(wx / 256, view.z); }
+  function clampView() { view.z = Math.max(2, Math.min(maxZ(), view.z)); view.lat = Math.max(-84, Math.min(84, view.lat)); view.b = ((view.b % 360) + 360) % 360; }
   function resize() {
     dpr = window.devicePixelRatio || 1; W = cv.clientWidth || 360; H = cv.clientHeight || 640;
     cv.width = Math.floor(W * dpr); cv.height = Math.floor(H * dpr); redraw();
   }
   function redraw() { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; draw(); }); }
   function tileImg(z, x, y) {
-    const k = z + '/' + x + '/' + y; let t = tiles.get(k);
+    const k = layer + '/' + z + '/' + x + '/' + y; let t = tiles.get(k);
     if (t) return t.ok ? t.img : null;
     const img = new Image(); t = { img, ok: false }; tiles.set(k, t);
     img.onload = () => { t.ok = true; redraw(); }; img.onerror = () => { };
-    img.src = 'https://tile.openstreetmap.org/' + k + '.png';
-    if (tiles.size > 420) { const first = tiles.keys().next().value; tiles.delete(first); }
+    img.src = LAYERS[layer].url(z, x, y);
+    if (tiles.size > 460) { const first = tiles.keys().next().value; tiles.delete(first); }
     return null;
   }
   function drawTiles() {
-    const tz = Math.max(2, Math.min(19, Math.floor(view.z))), ts = 256 * Math.pow(2, view.z - tz), n = Math.pow(2, tz);
-    const cx = lonToX(view.lon, tz), cy = latToY(view.lat, tz), hx = W / 2 / ts + 1, hy = H / 2 / ts + 1;
-    for (let tx = Math.floor(cx - hx); tx <= Math.floor(cx + hx); tx++) for (let ty = Math.floor(cy - hy); ty <= Math.floor(cy + hy); ty++) {
+    const tz = Math.max(2, Math.min(maxZ(), Math.floor(view.z))), ts = 256 * Math.pow(2, view.z - tz), n = Math.pow(2, tz);
+    const cx = lonToX(view.lon, tz), cy = latToY(view.lat, tz), half = Math.hypot(W, H) / 2, hx = half / ts + 1;
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-rad(view.b)); ctx.translate(-W / 2, -H / 2);
+    for (let tx = Math.floor(cx - hx); tx <= Math.floor(cx + hx); tx++) for (let ty = Math.floor(cy - hx); ty <= Math.floor(cy + hx); ty++) {
       if (ty < 0 || ty >= n) continue;
       const img = tileImg(tz, ((tx % n) + n) % n, ty), sx = W / 2 + (tx - cx) * ts, sy = H / 2 + (ty - cy) * ts;
       if (img) ctx.drawImage(img, sx, sy, ts + 0.5, ts + 0.5);
     }
+    ctx.restore();
   }
   function line(pts, width, color, alpha) {
     if (!pts || pts.length < 2) return;
@@ -251,28 +308,32 @@ body.mini #pop button{text-transform:none;font-weight:500}
     routes.forEach((r, i) => { if (i !== sel) line(r.pts, 7, '#555', .55); });
     if (routes[sel]) { line(routes[sel].pts, 11, '#111', 1); line(routes[sel].pts, 7, ACC, 1); }
     pois.forEach(p => pin([p.lat, p.lon], '#fff', p.l));
+    if (car) pin([car.lat, car.lon], '#6C7BFF', 'C');
     if (startPt) pin(startPt, '#3DBE8B', 'A');
+    via.forEach((v, i) => pin([v.lat, v.lon], '#FFC928', String(i + 1)));
     if (dest) pin([dest.lat, dest.lon], ACC, 'B');
     if (me) {
       const s = toScreen(me.lat, me.lon), rpx = Math.max(10, (me.acc || 0) / (156543.03 * Math.cos(rad(me.lat)) / Math.pow(2, view.z)));
       ctx.fillStyle = 'rgba(60,120,255,.14)'; ctx.beginPath(); ctx.arc(s[0], s[1], Math.min(rpx, 160), 0, 7); ctx.fill();
-      if (me.heading != null && (me.speed || 0) > 1) {
-        ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(rad(me.heading)); ctx.fillStyle = '#2f6bff';
-        ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(8, -10); ctx.lineTo(-8, -10); ctx.closePath(); ctx.fill(); ctx.restore();
+      if (me.heading != null && ((me.speed || 0) > 1 || nav)) {
+        ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(rad(me.heading - view.b)); ctx.fillStyle = '#2f6bff';
+        ctx.beginPath(); ctx.moveTo(0, -26); ctx.lineTo(9, -10); ctx.lineTo(-9, -10); ctx.closePath(); ctx.fill(); ctx.restore();
       }
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s[0], s[1], 10, 0, 7); ctx.fill();
       ctx.fillStyle = '#2f6bff'; ctx.beginPath(); ctx.arc(s[0], s[1], 7, 0, 7); ctx.fill();
     }
+    const cs = $('#cmp span'); if (cs) cs.style.transform = 'rotate(' + (-view.b) + 'deg)';
   }
   function zoomAt(x, y, dz) {
     const a = toLatLon(x, y); view.z += dz; clampView();
-    const wa = world(a[0], a[1], view.z);
-    view.lat = yToLat((wa[1] - (y - H / 2)) / 256, view.z); view.lon = xToLon((wa[0] - (x - W / 2)) / 256, view.z);
+    const wa = world(a[0], a[1], view.z), r = rot(x - W / 2, y - H / 2, rad(view.b));
+    setCenterWorld(wa[0] - r[0], wa[1] - r[1]);
     clampView(); redraw(); saveView();
   }
   let svT = null; function saveView() { clearTimeout(svT); svT = setTimeout(() => store.set('view', view), 600); }
   function fit(pts) {
     if (!pts.length) return;
+    view.b = 0; headingUp = false;
     let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
     pts.forEach(p => { la0 = Math.min(la0, p[0]); la1 = Math.max(la1, p[0]); lo0 = Math.min(lo0, p[1]); lo1 = Math.max(lo1, p[1]); });
     view.lat = (la0 + la1) / 2; view.lon = (lo0 + lo1) / 2;
@@ -282,10 +343,21 @@ body.mini #pop button{text-transform:none;font-weight:500}
     }
     clampView(); redraw(); saveView();
   }
+  // camera for navigation: you sit in the lower part of the screen, map turns to your heading
+  function navCam() {
+    if (!me) return;
+    if (headingUp && me.heading != null && (me.speed == null || me.speed > 0.8)) {
+      let d = me.heading - view.b; d = ((d + 540) % 360) - 180; view.b += d * 0.35;
+    }
+    const w = world(me.lat, me.lon, view.z), off = rot(0, H * 0.18, rad(view.b));
+    setCenterWorld(w[0] - off[0], w[1] - off[1]); clampView();
+  }
 
   // ---------- state ----------
-  let me = null, dest = null, startPt = null, mode = store.get('mode', 'car'), routes = [], sel = 0, nav = null, pois = [], follow = false, muted = false, stepsOpen = false;
-  let poiKind = null, resultsList = [], searchT = null, locWanted = false, usingIp = false;
+  let me = null, dest = null, startPt = null, via = [], mode = store.get('mode', 'car'), routes = [], sel = 0, nav = null, pois = [], follow = false, muted = false, stepsOpen = false;
+  let poiKind = null, resultsList = [], searchT = null, locWanted = false, usingIp = false, headingUp = false;
+  let car = store.get('car', null), avoid = store.get('avoid', { toll: false, motorway: false, ferry: false });
+  let limit = null, limitAt = 0, limitPos = null, overSaid = 0;
 
   function toast(t, ms) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => { e.style.display = 'none'; }, ms || 2600); }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -321,13 +393,24 @@ body.mini #pop button{text-transform:none;font-weight:500}
     redraw();
   }
 
-  // ---------- search ----------
+  // ---------- search + recents ----------
   const qEl = $('#q');
-  qEl.addEventListener('input', () => { clearTimeout(searchT); const v = qEl.value.trim(); if (v.length < 3) { hideResults(); return; } searchT = setTimeout(() => search(v), 450); });
+  qEl.addEventListener('input', () => { clearTimeout(searchT); const v = qEl.value.trim(); if (v.length < 3) { if (!v) showRecents(); else hideResults(); return; } searchT = setTimeout(() => search(v), 450); });
+  qEl.addEventListener('focus', () => { if (!qEl.value.trim()) showRecents(); });
   qEl.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(searchT); const v = qEl.value.trim(); if (v) search(v); qEl.blur(); } });
   function hideResults() { $('#results').style.display = 'none'; }
+  function showRecents() {
+    const rc = store.get('recents', []); if (!rc.length) return;
+    resultsList = rc.map(r => ({ lat: r.lat, lon: r.lon, name: r.name, display_name: r.name, recent: true }));
+    $('#results').innerHTML = '<div class="h L">Recent</div>' + rc.map((r, i) => '<div class="r" data-i="' + i + '"><b>' + esc(r.name) + '</b><span>Recent place</span></div>').join('');
+    $('#results').style.display = 'block';
+  }
+  function addRecent(d) {
+    let rc = store.get('recents', []).filter(r => Math.abs(r.lat - d.lat) > 1e-4 || Math.abs(r.lon - d.lon) > 1e-4);
+    rc.unshift({ name: d.name, lat: d.lat, lon: d.lon }); store.set('recents', rc.slice(0, 8));
+  }
   function search(q) {
-    let url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=' + encodeURIComponent(q);
+    let url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&extratags=1&q=' + encodeURIComponent(q);
     if (me) url += '&viewbox=' + [me.lon - 1, me.lat + 1, me.lon + 1, me.lat - 1].join(',');
     fetch(url, { headers: { 'Accept': 'application/json' } }).then(r => r.json()).then(list => {
       resultsList = list || []; const box = $('#results');
@@ -342,8 +425,8 @@ body.mini #pop button{text-transform:none;font-weight:500}
   $('#results').addEventListener('click', e => {
     const r = e.target.closest('.r'); if (!r || r.dataset.i == null) return;
     const it = resultsList[+r.dataset.i]; if (!it) return;
-    hideResults(); qEl.value = it.name || (it.display_name || '').split(', ')[0];
-    setDest(+it.lat, +it.lon, it.name || (it.display_name || '').split(', ')[0]);
+    const name = it.name || (it.display_name || '').split(', ')[0];
+    hideResults(); qEl.value = name; setDest(+it.lat, +it.lon, name, it.extratags || null);
   });
 
   // ---------- routing ----------
@@ -352,23 +435,31 @@ body.mini #pop button{text-transform:none;font-weight:500}
     bike: ['https://routing.openstreetmap.de/routed-bike/route/v1/driving/'],
     foot: ['https://routing.openstreetmap.de/routed-foot/route/v1/driving/']
   };
-  function setDest(lat, lon, name) {
-    dest = { lat, lon, name: name || 'Dropped pin' }; routes = []; sel = 0; stepsOpen = false; pois = []; poiKind = null; renderChips();
+  function setDest(lat, lon, name, info) {
+    dest = { lat, lon, name: name || 'Dropped pin', info: info || {} }; routes = []; sel = 0; stepsOpen = false; pois = []; poiKind = null; via = []; renderChips();
+    if (name && name !== 'Dropped pin') addRecent(dest);
     if (!me && !locWanted) startLocation();
-    getRoute(); redraw();
+    getRoute(); redraw(); native.event('open');
   }
   function getRoute(fromPt) {
     const from = fromPt || startPt || (me ? [me.lat, me.lon] : null);
     if (!dest) return Promise.resolve();
-    if (!from) { renderSheet('Waiting for your location… or tap the map and choose "Start from here".'); view.lat = dest.lat; view.lon = dest.lon; view.z = 14; redraw(); return Promise.resolve(); }
+    if (!from) { renderSheet('Waiting for your location… or tap the map and choose "Start from here".'); view.b = 0; view.lat = dest.lat; view.lon = dest.lon; view.z = 14; redraw(); return Promise.resolve(); }
     renderSheet('Finding the best route…');
-    const tryServer = i => {
+    const ex = []; if (mode === 'car') { if (avoid.toll) ex.push('toll'); if (avoid.motorway) ex.push('motorway'); if (avoid.ferry) ex.push('ferry'); }
+    const coords = [from].concat(via.map(v => [v.lat, v.lon]), [[dest.lat, dest.lon]]).map(p => p[1] + ',' + p[0]).join(';');
+    const alt = via.length ? 'false' : 'true';
+    const tryServer = (i, useEx) => {
       const list = SERVERS[mode] || SERVERS.car; if (i >= list.length) return Promise.reject(new Error('no route'));
-      const url = list[i] + from[1] + ',' + from[0] + ';' + dest.lon + ',' + dest.lat + '?overview=full&geometries=geojson&steps=true&alternatives=true';
+      const url = list[i] + coords + '?overview=full&geometries=geojson&steps=true&alternatives=' + alt + (useEx && ex.length ? '&exclude=' + ex.join(',') : '');
       return fetch(url).then(r => r.json()).then(j => { if (j.code !== 'Ok' || !j.routes || !j.routes.length) throw new Error(j.message || j.code); return j.routes; })
-        .catch(() => tryServer(i + 1));
+        .catch(err => tryServer(i + 1, useEx));
     };
-    return tryServer(0).then(rs => {
+    const go = () => tryServer(0, true).catch(err => {
+      if (ex.length) { toast('Avoid options are not available here — showing the standard route', 3600); return tryServer(0, false); }
+      throw err;
+    });
+    return go().then(rs => {
       routes = rs.slice(0, 3).map(buildRoute); sel = 0;
       if (nav) { nav.route = routes[0]; nav.hint = null; nav.idx = 0; nav.offCount = 0; nav.spoken = {}; }
       else { fit(routes[0].pts.concat(startPt ? [startPt] : [], [[dest.lat, dest.lon]])); renderSheet(); }
@@ -380,38 +471,59 @@ body.mini #pop button{text-transform:none;font-weight:500}
   function renderSheet(msg) {
     const sh = $('#sheet');
     if (nav || !dest) { sh.style.display = 'none'; return; }
-    const r = routes[sel];
-    const modes = [['car', 'Drive'], ['bike', 'Bike'], ['foot', 'Walk']];
+    const r = routes[sel], modes = [['car', 'Drive'], ['bike', 'Bike'], ['foot', 'Walk']], info = dest.info || {};
     let h = '<div class="L" style="opacity:.65">' + (startPt ? 'From pin A' : (me ? 'From your location' : 'Start not set')) + ' · to</div><h2 class="D">' + esc(dest.name) + '</h2>';
+    const bits = []; if (info.opening_hours) bits.push('Hours: ' + info.opening_hours); if (info.phone || info['contact:phone']) bits.push('Phone: ' + (info.phone || info['contact:phone']));
+    if (bits.length) h += '<div class="info">' + bits.map(esc).join('<br>') + '</div>';
+    const web = info.website || info['contact:website'], tel = info.phone || info['contact:phone'];
+    if (web || tel) h += '<div class="mini2">' + (tel ? '<div class="chip" data-call="' + esc(tel) + '">Call</div>' : '') + (web ? '<div class="chip" data-web="' + esc(web) + '">Website</div>' : '') + '</div>';
     h += '<div class="segs">' + modes.map(m => '<button data-mode="' + m[0] + '" class="' + (mode === m[0] ? 'on' : '') + '">' + m[1] + '</button>').join('') + '</div>';
+    if (mode === 'car') h += '<div class="mini2">' + [['toll', 'No tolls'], ['motorway', 'No highways'], ['ferry', 'No ferries']].map(a => '<div class="chip ' + (avoid[a[0]] ? 'on' : '') + '" data-av="' + a[0] + '">' + a[1] + '</div>').join('') + '</div>';
+    if (via.length) h += via.map((v, i) => '<div class="stop"><b>' + (i + 1) + '</b><span>' + esc(v.name) + '</span><i data-rm="' + i + '">✕</i></div>').join('');
     if (msg) h += '<div class="L" style="margin:6px 0 10px">' + esc(msg) + '</div>';
     if (r) {
-      h += '<div class="alts">' + routes.map((x, i) => '<div class="alt ' + (i === sel ? 'on' : '') + '" data-alt="' + i + '"><b class="D">' + fmtTime(x.dur) + '</b><span class="L">' + fmtDist(x.dist) + (i ? ' · alt ' + i : ' · fastest') + '</span></div>').join('') + '</div>';
-      h += '<div class="btns"><button class="go" id="bgo">Start</button><button id="bsteps">' + (stepsOpen ? 'Hide steps' : 'Steps') + '</button><button id="bclear">Clear</button></div>';
+      h += '<div class="alts">' + routes.map((x, i) => '<div class="alt ' + (i === sel ? 'on' : '') + '" data-alt="' + i + '"><b class="D">' + fmtTime(x.dur) + '</b><span class="L">' + fmtDist(x.dist) + (i ? ' · alt ' + i : (routes.length > 1 ? ' · fastest' : '')) + '</span></div>').join('') + '</div>';
+      h += '<div class="btns"><button class="go" id="bgo">Start</button><button id="bsteps">' + (stepsOpen ? 'Hide' : 'Steps') + '</button><button id="bshare">Share</button><button id="bclear">Clear</button></div>';
       h += '<div id="steps" style="display:' + (stepsOpen ? 'block' : 'none') + '">' + r.steps.map(s => '<div><i>' + arrowFor(s) + '</i>' + esc(instruction(s)) + '<span>' + fmtDist(s.dist) + '</span></div>').join('') + '</div>';
-    } else h += '<div class="btns"><button id="bclear">Clear</button></div>';
-    sh.innerHTML = h; sh.style.display = 'block'; $('#ctrl').style.bottom = (sh.offsetHeight + 24) + 'px';
+    } else h += '<div class="btns"><button id="bshare">Share</button><button id="bclear">Clear</button></div>';
+    sh.innerHTML = h; sh.style.display = 'block'; $('#ctrl').style.bottom = (Math.min(sh.offsetHeight, H * .72) + 24) + 'px';
   }
   $('#sheet').addEventListener('click', e => {
-    const m = e.target.closest('[data-mode]'), a = e.target.closest('[data-alt]');
+    const t = e.target, m = t.closest('[data-mode]'), a = t.closest('[data-alt]'), av = t.closest('[data-av]'), rm = t.closest('[data-rm]'), call = t.closest('[data-call]'), web = t.closest('[data-web]');
     if (m) { mode = m.dataset.mode; store.set('mode', mode); routes = []; getRoute(); return; }
     if (a) { sel = +a.dataset.alt; renderSheet(); redraw(); return; }
-    if (e.target.id === 'bgo') startNav(); else if (e.target.id === 'bsteps') { stepsOpen = !stepsOpen; renderSheet(); }
-    else if (e.target.id === 'bclear') clearDest();
+    if (av) { avoid[av.dataset.av] = !avoid[av.dataset.av]; store.set('avoid', avoid); routes = []; getRoute(); return; }
+    if (rm) { via.splice(+rm.dataset.rm, 1); routes = []; getRoute(); redraw(); return; }
+    if (call) { native.open('tel:' + call.dataset.call.replace(/[^+\d]/g, '')); return; }
+    if (web) { let u = web.dataset.web; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; native.open(u); return; }
+    if (t.id === 'bgo') startNav(); else if (t.id === 'bsteps') { stepsOpen = !stepsOpen; renderSheet(); }
+    else if (t.id === 'bshare') { native.share(shareText(dest.name, dest.lat, dest.lon, mode)); }
+    else if (t.id === 'bclear') clearDest();
   });
-  function clearDest() { dest = null; startPt = null; routes = []; sel = 0; stepsOpen = false; $('#sheet').style.display = 'none'; $('#ctrl').style.bottom = '24px'; qEl.value = ''; redraw(); }
+  function clearDest() { dest = null; startPt = null; via = []; routes = []; sel = 0; stepsOpen = false; $('#sheet').style.display = 'none'; $('#ctrl').style.bottom = '24px'; qEl.value = ''; redraw(); }
 
   // ---------- turn-by-turn navigation ----------
   function say(t) { if (!muted) native.speak(t); }
   function startNav() {
     const r = routes[sel]; if (!r) return;
     if (!me) { toast('Waiting for GPS… try again in a moment'); startLocation(); return; }
-    nav = { route: r, idx: 0, hint: null, spoken: {}, offCount: 0, lastReroute: 0, along: 0, arrived: false };
-    follow = true; view.z = Math.max(view.z, 16); view.lat = me.lat; view.lon = me.lon;
-    $('#sheet').style.display = 'none'; $('#top').style.display = 'none'; $('#nav').style.display = 'block'; $('#eta').style.display = 'flex'; $('#ctrl').style.bottom = '90px';
+    nav = { route: r, idx: 0, hint: null, spoken: {}, offCount: 0, lastReroute: 0, along: 0, arrived: false, t0: Date.now() };
+    follow = true; headingUp = true; view.z = Math.max(view.z, 16); limit = null; limitAt = 0;
+    $('#sheet').style.display = 'none'; $('#top').style.display = 'none'; $('#nav').style.display = 'block'; $('#eta').style.display = 'flex'; $('#ctrl').style.bottom = '100px'; $('#lay').style.display = 'none';
     native.awake(true); native.event('nav');
     say('Starting route. ' + (r.steps[1] ? instruction(r.steps[1]) : 'Follow the road.'));
     navUpdate(); redraw();
+  }
+  function limitCheck() {
+    const now = Date.now();
+    if (now - limitAt < 12000) return;
+    if (limitPos && haversine(limitPos, [me.lat, me.lon]) < 40 && limit != null) return;
+    limitAt = now; limitPos = [me.lat, me.lon];
+    const qy = '[out:json][timeout:8];way(around:18,' + me.lat + ',' + me.lon + ')[highway][maxspeed];out tags 3;';
+    fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(qy)).then(r => r.json()).then(j => {
+      const w = (j.elements || []).find(e => e.tags && parseSpeed(e.tags.maxspeed) != null);
+      limit = w ? parseSpeed(w.tags.maxspeed) : null;
+    }).catch(() => { });
   }
   function navUpdate() {
     if (!nav || nav.arrived) return;
@@ -426,22 +538,28 @@ body.mini #pop button{text-transform:none;font-weight:500}
     if (toNext <= 70 && !nav.spoken[key + 'n']) { nav.spoken[key + 'n'] = nav.spoken[key + 'm'] = nav.spoken[key + 'f'] = 1; say(instruction(next)); }
     else if (toNext <= 320 && !nav.spoken[key + 'm']) { nav.spoken[key + 'm'] = nav.spoken[key + 'f'] = 1; say('In ' + fmtDist(toNext) + ', ' + instruction(next)); }
     else if (toNext <= 1100 && r.steps[i].dist > 1800 && !nav.spoken[key + 'f']) { nav.spoken[key + 'f'] = 1; say('In ' + fmtDist(toNext) + ', ' + instruction(next)); }
+    limitCheck();
+    const kmh = me.speed != null ? me.speed * 3.6 : null, over = limit != null && kmh != null && kmh > limit + 5;
+    if (over && now - overSaid > 40000 && kmh > limit + 8) { overSaid = now; say('Slow down. The speed limit is ' + (imperial ? Math.round(limit / 1.609344) : limit)); }
     $('#narrow').textContent = arrowFor(next); $('#ndist').textContent = fmtDist(toNext); $('#ninstr').textContent = instruction(next);
     const secs = r.dur * (r.total ? rem / r.total : 0), eta = new Date(now + secs * 1000);
-    const spd = me.speed != null ? Math.round(me.speed * (imperial ? 2.23694 : 3.6)) : '–';
+    const spd = kmh != null ? Math.round(kmh * (imperial ? 0.621371 : 1)) : '–';
     $('#eta').innerHTML = '<div><div class="big D">' + eta.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</div><div class="L">' + fmtTime(secs) + ' · ' + fmtDist(rem) + '</div></div>' +
-      '<div class="sp"><div class="big D">' + spd + '</div><div class="L">' + (imperial ? 'mph' : 'km/h') + '</div></div>' +
+      '<div class="sp"><div class="big D ' + (over ? 'over' : '') + '">' + spd + '</div><div class="L">' + (imperial ? 'mph' : 'km/h') + '</div></div>' +
+      (limit != null ? '<div class="lim">' + (imperial ? Math.round(limit / 1.609344) : limit) + '</div>' : '') +
       '<button class="tag" id="bmute">' + (muted ? 'Unmute' : 'Mute') + '</button><button class="tag" id="bend">End</button>';
-    if (follow) { view.lat = me.lat; view.lon = me.lon; clampView(); }
+    if (follow) navCam();
     redraw();
   }
   $('#eta').addEventListener('click', e => { if (e.target.id === 'bend') endNav(); else if (e.target.id === 'bmute') { muted = !muted; e.target.textContent = muted ? 'Unmute' : 'Mute'; } });
   function arrive() {
     nav.arrived = true; say('You have arrived'); $('#narrow').textContent = '⚑'; $('#ndist').textContent = 'Arrived'; $('#ninstr').textContent = dest ? dest.name : '';
-    setTimeout(endNav, 5000);
+    const mins = Math.max(1, Math.round((Date.now() - nav.t0) / 60000)), km = nav.route.total / 1000, avg = Math.round(km / (mins / 60));
+    toast('Trip complete · ' + fmtDist(nav.route.total) + ' in ' + fmtTime(mins * 60) + ' · avg ' + Math.round(avg * (imperial ? 0.621371 : 1)) + (imperial ? ' mph' : ' km/h'), 6000);
+    setTimeout(endNav, 6000);
   }
   function endNav() {
-    if (!nav) return; nav = null; follow = false; native.awake(false);
+    if (!nav) return; nav = null; follow = false; headingUp = false; view.b = 0; native.awake(false);
     $('#nav').style.display = 'none'; $('#eta').style.display = 'none'; $('#top').style.display = 'flex';
     renderSheet(); redraw();
   }
@@ -451,11 +569,13 @@ body.mini #pop button{text-transform:none;font-weight:500}
   function renderChips() {
     const pl = store.get('places', {});
     $('#chips').innerHTML = ['home', 'work'].filter(k => pl[k]).map(k => '<div class="chip acc" data-place="' + k + '">' + (k === 'home' ? 'Home' : 'Work') + '</div>').join('') +
+      (car ? '<div class="chip acc" data-place="car">My car</div>' : '') +
       Object.keys(KINDS).map(k => '<div class="chip ' + (poiKind === k ? 'on' : '') + '" data-k="' + k + '">' + KINDS[k][0] + '</div>').join('') +
       '<div class="chip" data-k="_units">' + (imperial ? 'mi' : 'km') + '</div>';
   }
   $('#chips').addEventListener('click', e => {
     const c = e.target.closest('.chip'); if (!c) return;
+    if (c.dataset.place === 'car') { mode = 'foot'; store.set('mode', mode); qEl.value = 'My car'; setDest(car.lat, car.lon, 'My car'); return; }
     if (c.dataset.place) { const p = store.get('places', {})[c.dataset.place]; if (p) { qEl.value = p.name; setDest(p.lat, p.lon, p.name); } return; }
     const k = c.dataset.k;
     if (k === '_units') { imperial = !imperial; store.set('imperial', imperial); renderChips(); renderSheet(); return; }
@@ -463,10 +583,22 @@ body.mini #pop button{text-transform:none;font-weight:500}
     poiKind = k; renderChips(); const ctr = me && !dest ? [me.lat, me.lon] : [view.lat, view.lon];
     const qy = '[out:json][timeout:15];(node[' + KINDS[k][1] + '](around:2500,' + ctr[0] + ',' + ctr[1] + '););out 30;';
     fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(qy)).then(r => r.json()).then(j => {
-      pois = (j.elements || []).map(n => ({ lat: n.lat, lon: n.lon, name: (n.tags && (n.tags.name || n.tags.brand)) || KINDS[k][0], l: KINDS[k][2] }));
+      pois = (j.elements || []).map(n => ({ lat: n.lat, lon: n.lon, tags: n.tags || {}, name: (n.tags && (n.tags.name || n.tags.brand)) || KINDS[k][0], l: KINDS[k][2] }));
       if (!pois.length) toast('Nothing found nearby'); else fit(pois.map(p => [p.lat, p.lon]).concat(me ? [[me.lat, me.lon]] : []));
       redraw();
     }).catch(() => toast('Places need an internet connection'));
+  });
+
+  // ---------- layers panel ----------
+  function renderLayers() {
+    $('#lay').innerHTML = '<div class="L">Map style</div><div class="segs" style="flex-wrap:wrap">' + Object.keys(LAYERS).map(k => '<button style="flex:1 1 45%;border-bottom:var(--lw) solid var(--ink)" data-l="' + k + '" class="' + (layer === k ? 'on' : '') + '">' + LAYERS[k].name + '</button>').join('') + '</div>' +
+      '<div class="L">Night look</div><div class="segs">' + [['auto', 'Auto'], ['day', 'Day'], ['night', 'Night']].map(n => '<button data-n="' + n[0] + '" class="' + (nightMode === n[0] ? 'on' : '') + '">' + n[1] + '</button>').join('') + '</div>';
+  }
+  $('#lyr').onclick = () => { const l = $('#lay'); if (l.style.display === 'block') { l.style.display = 'none'; return; } renderLayers(); l.style.display = 'block'; };
+  $('#lay').addEventListener('click', e => {
+    const l = e.target.closest('[data-l]'), n = e.target.closest('[data-n]');
+    if (l) { layer = l.dataset.l; store.set('layer', layer); tiles.clear(); clampView(); applyFilters(); renderLayers(); redraw(); }
+    else if (n) { nightMode = n.dataset.n; store.set('night', nightMode); applyFilters(); renderLayers(); }
   });
 
   // ---------- gestures ----------
@@ -475,7 +607,7 @@ body.mini #pop button{text-transform:none;font-weight:500}
     cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.offsetX, e.offsetY]);
     if (ptrs.size === 1) { moved = 0; downT = Date.now(); downXY = [e.offsetX, e.offsetY]; }
     if (ptrs.size === 2) { const p = Array.from(ptrs.values()); lastDist = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); moved = 99; }
-    $('#pop').style.display = 'none';
+    $('#pop').style.display = 'none'; $('#lay').style.display = 'none';
   });
   cv.addEventListener('pointermove', e => {
     if (!ptrs.has(e.pointerId)) return;
@@ -483,7 +615,7 @@ body.mini #pop button{text-transform:none;font-weight:500}
     if (ptrs.size === 1) {
       const dx = e.offsetX - prev[0], dy = e.offsetY - prev[1]; moved += Math.abs(dx) + Math.abs(dy);
       if (moved > 8) {
-        const c = world(view.lat, view.lon, view.z); view.lat = yToLat((c[1] - dy) / 256, view.z); view.lon = xToLon((c[0] - dx) / 256, view.z);
+        const c = world(view.lat, view.lon, view.z), r = rot(dx, dy, rad(view.b)); setCenterWorld(c[0] - r[0], c[1] - r[1]);
         clampView(); if (nav && follow) follow = false; redraw(); saveView();
       }
     } else if (ptrs.size === 2) {
@@ -501,7 +633,16 @@ body.mini #pop button{text-transform:none;font-weight:500}
   cv.addEventListener('dblclick', e => zoomAt(e.offsetX, e.offsetY, 1));
   $('#zin').onclick = () => zoomAt(W / 2, H / 2, 1);
   $('#zout').onclick = () => zoomAt(W / 2, H / 2, -1);
-  $('#loc').onclick = () => { if (me) { view.lat = me.lat; view.lon = me.lon; view.z = Math.max(view.z, 15); follow = !!nav; clampView(); redraw(); } else { startLocation(); toast('Finding your location…'); } };
+  $('#loc').onclick = () => {
+    if (me) { follow = !!nav; if (nav) navCam(); else { view.lat = me.lat; view.lon = me.lon; view.z = Math.max(view.z, 15); } clampView(); redraw(); }
+    else { startLocation(); toast('Finding your location…'); }
+  };
+  $('#cmp').onclick = () => {
+    if (view.b !== 0 || headingUp) { view.b = 0; headingUp = false; toast('North up'); }
+    else if (me && me.heading != null) { headingUp = true; follow = true; toast('Heading up'); if (!nav) { view.b = me.heading; } }
+    else toast('Start moving to use heading-up');
+    redraw();
+  };
 
   // tap on the map: pick a point
   function nearest(list, x, y) {
@@ -512,23 +653,34 @@ body.mini #pop button{text-transform:none;font-weight:500}
   function onTap(x, y) {
     if (nav) return; hideResults();
     const hit = nearest(pois, x, y), ll = hit ? [hit.lat, hit.lon] : toLatLon(x, y), label = hit ? hit.name : 'Dropped pin', pop = $('#pop');
-    pop.innerHTML = '<div class="t">' + esc(label) + '</div><button data-a="to">Directions to here</button><button data-a="from">Start from here</button>' +
-      '<button data-a="home">Save as Home</button><button data-a="work">Save as Work</button>';
+    const tg = hit ? hit.tags : {}, lines = [];
+    if (tg.opening_hours) lines.push('Hours: ' + tg.opening_hours); if (tg.phone) lines.push('Phone: ' + tg.phone); if (tg['addr:street']) lines.push((tg['addr:housenumber'] ? tg['addr:housenumber'] + ' ' : '') + tg['addr:street']);
+    let h = '<div class="t"><b>' + esc(label) + '</b>' + (lines.length ? '<br>' + lines.map(esc).join('<br>') : '') + '</div><button data-a="to">Directions to here</button><button data-a="from">Start from here</button>';
+    if (dest) h += '<button data-a="stop">Add as a stop</button>';
+    if (tg.phone) h += '<button data-a="call">Call</button>'; if (tg.website) h += '<button data-a="web">Website</button>';
+    h += '<button data-a="car">' + (car && Math.abs(car.lat - ll[0]) < 1e-4 ? 'Clear parked car' : 'Mark parked car here') + '</button><button data-a="home">Save as Home</button><button data-a="work">Save as Work</button><button data-a="share">Share this spot</button>';
+    pop.innerHTML = h; pop._poi = hit || null;
     pop.dataset.lat = ll[0]; pop.dataset.lon = ll[1]; pop.dataset.name = label;
-    pop.style.left = Math.max(8, Math.min(W - 210, x - 20)) + 'px'; pop.style.top = Math.max(70, Math.min(H - 230, y - 10)) + 'px'; pop.style.display = 'block';
+    pop.style.left = Math.max(8, Math.min(W - 220, x - 20)) + 'px'; pop.style.top = Math.max(70, Math.min(H - 260, y - 10)) + 'px'; pop.style.display = 'block';
   }
   $('#pop').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return; const pop = $('#pop'), lat = +pop.dataset.lat, lon = +pop.dataset.lon, name = pop.dataset.name;
+    const b = e.target.closest('button'); if (!b) return; const pop = $('#pop'), lat = +pop.dataset.lat, lon = +pop.dataset.lon, name = pop.dataset.name, a = b.dataset.a, poi = pop._poi;
     pop.style.display = 'none';
-    if (b.dataset.a === 'to') { qEl.value = name === 'Dropped pin' ? '' : name; setDest(lat, lon, name); }
-    else if (b.dataset.a === 'from') { startPt = [lat, lon]; if (dest) getRoute(); else toast('Start set (A). Search or tap a destination.'); redraw(); }
-    else { const pl = store.get('places', {}); pl[b.dataset.a] = { lat, lon, name: name === 'Dropped pin' ? (b.dataset.a === 'home' ? 'Home' : 'Work') : name }; store.set('places', pl); toast('Saved as ' + (b.dataset.a === 'home' ? 'Home' : 'Work')); renderChips(); }
+    if (a === 'to') { qEl.value = name === 'Dropped pin' ? '' : name; setDest(lat, lon, name, poi ? poi.tags : null); }
+    else if (a === 'from') { startPt = [lat, lon]; if (dest) getRoute(); else toast('Start set (A). Search or tap a destination.'); redraw(); }
+    else if (a === 'stop') { if (via.length >= 4) { toast('Up to 4 stops'); return; } via.push({ lat, lon, name }); routes = []; getRoute(); redraw(); }
+    else if (a === 'call' && poi) native.open('tel:' + poi.tags.phone.replace(/[^+\d]/g, ''));
+    else if (a === 'web' && poi) { let u = poi.tags.website; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; native.open(u); }
+    else if (a === 'car') { if (car && Math.abs(car.lat - lat) < 1e-4) { car = null; store.set('car', null); toast('Parked car cleared'); } else { car = { lat, lon, t: Date.now() }; store.set('car', car); toast('Parked car saved — tap "My car" to walk back'); } renderChips(); redraw(); }
+    else if (a === 'share') native.share(shareText(name, lat, lon, mode));
+    else { const pl = store.get('places', {}); pl[a] = { lat, lon, name: name === 'Dropped pin' ? (a === 'home' ? 'Home' : 'Work') : name }; store.set('places', pl); toast('Saved as ' + (a === 'home' ? 'Home' : 'Work')); renderChips(); }
   });
 
   // ---------- chrome ----------
   $('#done').onclick = () => native.close();
   window.stormBack = function () {
     if ($('#pop').style.display === 'block') { $('#pop').style.display = 'none'; return 1; }
+    if ($('#lay').style.display === 'block') { $('#lay').style.display = 'none'; return 1; }
     if (nav) { endNav(); return 1; }
     if ($('#results').style.display === 'block') { hideResults(); return 1; }
     if (dest) { clearDest(); return 1; }
@@ -536,7 +688,7 @@ body.mini #pop button{text-transform:none;font-weight:500}
   };
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !window.stormBack()) native.close(); });
   window.addEventListener('resize', resize);
-  renderChips(); resize(); startLocation(); native.event('open');
+  applyFilters(); renderChips(); resize(); startLocation(); native.event('open');
   const qs = Q.get('q'); if (qs) { qEl.value = qs; search(qs); }
 })();
 </script>

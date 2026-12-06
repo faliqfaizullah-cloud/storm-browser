@@ -2146,6 +2146,18 @@ public class MainActivity extends Activity {
                 else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
         }
+        @JavascriptInterface public void share(final String t) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT, t);
+                startActivity(Intent.createChooser(i, "Share"));
+            });
+        }
+        @JavascriptInterface public void openUrl(final String u) {
+            runOnUiThread(() -> {
+                if (u.startsWith("http")) { closeMaps(); hnd.postDelayed(() -> newTab(u, false), 350); }
+                else { try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse(u))); } catch (Exception e) { } }
+            });
+        }
         @JavascriptInterface public void event(final String n) {
             runOnUiThread(() -> { if ("open".equals(n)) ach("maps", 1); else if ("route".equals(n)) ach("maps_route", 1); else if ("nav".equals(n)) ach("maps_nav", 1); });
         }
@@ -2459,6 +2471,7 @@ public class MainActivity extends Activity {
 
     // what changed, newest first: version, glyph, title, body
     static final String[][] CHANGES = {
+        {"3.18", "MORE MAPS", "Maps, now\nsmarter.", "Satellite, terrain and dark map styles. Heading-up navigation, multiple stops, avoid tolls or highways, speed limit signs, place details, a parked-car marker, recent places and sharing."},
         {"3.17", "MAPS", "Maps and\nnavigation.", "Search places, get drive, bike or walk routes and follow turn-by-turn directions with voice. Open Maps from Home or the menu."},
         {"3.15", "NOTES", "Pictures and\nlinks in notes.", "Add photos to any note with the Photo button, and tap any web address in a note to open the site."},
         {"3.14", "MINI", "A minimalist\ntheme.", "A calm, light look: thin lines, soft colours and light type. Tap Theme in Settings until it says Minimal."},

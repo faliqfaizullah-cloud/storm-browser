@@ -555,6 +555,7 @@ let introIdx = 0, introTimer = null, introTyper = null, introFirst = false, intr
 
 // what changed, newest first: version, glyph, title, body
 const CHANGES = [
+  ['3.18', 'MORE MAPS', 'Maps, now\nsmarter.', 'Satellite, terrain and dark map styles. Heading-up navigation, multiple stops, avoid tolls or highways, speed limit signs, place details, a parked-car marker, recent places and sharing.'],
   ['3.17', 'MAPS', 'Maps and\nnavigation.', 'Search places, get drive, bike or walk routes and follow turn-by-turn directions with voice. Open Maps from Home or the menu.'],
   ['3.15', 'NOTES', 'Pictures and\nlinks in notes.', 'Add photos to any note — click Photo, paste, or drop them in — and click any web address in a note to open the site.'],
   ['3.14', 'MINI', 'A minimalist\ntheme.', 'A calm, light look: thin lines, soft colours and light type. Settings → Theme → Minimal.'],
@@ -658,6 +659,8 @@ function closeGames() { $('#games').classList.remove('on'); $('#gframe').src = '
 window.addEventListener('message', e => {
   const d = e.data; if (!d) return;
   if (d.stormMaps === 'close') closeMaps();
+  else if (d.stormMaps === 'open') { closeMaps(); if (/^https?:/i.test(d.url)) newTab(d.url, false); else window.storm.openExternal(d.url); }
+  else if (d.stormMaps === 'share') { try { navigator.clipboard.writeText(d.text); toast('Link copied to clipboard'); } catch (e) { toast('Could not copy the link'); } }
   else if (d.stormMaps === 'event') { if (d.name === 'open') ach('maps'); else if (d.name === 'route') ach('maps_route'); else if (d.name === 'nav') ach('maps_nav'); }
   else if (d.stormGames === 'close') closeGames();
   else if (d.stormGames === 'event') { if (d.name === 'play') ach('games'); else if (d.name === 'score') ach('game_score'); }

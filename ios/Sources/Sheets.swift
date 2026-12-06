@@ -98,7 +98,7 @@ struct SheetView: View {
         case .notes: NotesView(b: b, sheet: $sheet)
         case .settings: SettingsView()
         case .games: GamesWeb(onClose: { sheet = nil }, theme: store.theme, accent: gamesAccent())
-        case .maps: MapsWeb(onClose: { sheet = nil }, theme: store.theme, accent: gamesAccent())
+        case .maps: MapsWeb(onClose: { sheet = nil }, onOpen: { u in sheet = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { b.newTab(url: u) } }, theme: store.theme, accent: gamesAccent())
         }
     }
 
@@ -698,10 +698,11 @@ struct GamesWeb: UIViewRepresentable {
 
 struct MapsWeb: UIViewRepresentable {
     let onClose: () -> Void
+    let onOpen: (String) -> Void
     let theme: Int
     let accent: String
 
-    func makeCoordinator() -> MapsCoordinator { MapsCoordinator(onClose) }
+    func makeCoordinator() -> MapsCoordinator { MapsCoordinator(onClose, onOpen) }
 
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
@@ -729,11 +730,13 @@ struct MapsWeb: UIViewRepresentable {
 
 final class MapsCoordinator: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate {
     let onClose: () -> Void
+    let onOpen: (String) -> Void
     let lm = CLLocationManager()
     weak var web: WKWebView?
 
-    init(_ c: @escaping () -> Void) {
+    init(_ c: @escaping () -> Void, _ o: @escaping (String) -> Void) {
         onClose = c
+        onOpen = o
         super.init()
         lm.delegate = self
         lm.desiredAccuracy = kCLLocationAccuracyBest
@@ -753,9 +756,23 @@ final class MapsCoordinator: NSObject, WKScriptMessageHandler, CLLocationManager
             case "startLocation": self.begin()
             case "stopLocation": self.lm.stopUpdatingLocation()
             case "keepAwake": UIApplication.shared.isIdleTimerDisabled = (d["on"] as? Bool) ?? false
+            case "share": if let t = d["text"] as? String { self.share(t) }
+            case "open": if let u = d["url"] as? String { self.openLink(u) }
             default: break
             }
         }
+    }
+
+    private func share(_ t: String) {
+        let vc = UIActivityViewController(activityItems: [t], applicationActivities: nil)
+        guard var top = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return }
+        while let p = top.presentedViewController { top = p }
+        vc.popoverPresentationController?.sourceView = top.view
+        top.present(vc, animated: true)
+    }
+
+    private func openLink(_ s: String) {
+        if s.hasPrefix("http") { onOpen(s) } else if let u = URL(string: s) { UIApplication.shared.open(u) }
     }
 
     private func denied() {
