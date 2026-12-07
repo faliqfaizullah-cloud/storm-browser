@@ -130,6 +130,62 @@ ipcMain.on('state:set', (e, k, v) => {
   if (k === 'settings') applyProxy();
 });
 ipcMain.handle('paths', () => ({ webPreload: pathToFileURL(path.join(__dirname, 'preload-web.js')).href, version: app.getVersion() }));
+// ---------- MET: Google Meet recordings ----------
+const meetDir = () => { const d = path.join(app.getPath('userData'), 'meet'); fs.mkdirSync(d, { recursive: true }); return d; };
+let meetCfg = null;
+function mcfg() {
+  if (!meetCfg) { try { meetCfg = JSON.parse(fs.readFileSync(path.join(meetDir(), 'config.json'), 'utf8')); } catch (e) { meetCfg = {}; } }
+  return Object.assign({ auto: true, video: false, ok: false }, meetCfg);
+}
+const mIndex = () => { try { return JSON.parse(fs.readFileSync(path.join(meetDir(), 'index.json'), 'utf8')); } catch (e) { return []; } };
+const mSave = a => { try { fs.writeFileSync(path.join(meetDir(), 'index.json'), JSON.stringify(a)); } catch (e) { } };
+const meetOpen = new Set();
+function meetHandle(s) {
+  let o; try { o = JSON.parse(s); } catch (e) { return null; }
+  const t = o.t, id = String(o.id || '').replace(/[^A-Za-z0-9_\-]/g, '');
+  if (t === 'error') return 'error:' + String(o.m || 'Recording failed');
+  if (!id) return null;
+  if (t === 'start') {
+    const ext = String(o.ext || 'webm').replace(/[^a-z0-9]/g, ''), file = id + '.' + ext;
+    const a = mIndex(); a.push({ id, file, t: Date.now(), kind: o.kind === 'video' ? 'video' : 'audio', title: String(o.title || 'Meeting').slice(0, 120), dur: 0, live: true }); mSave(a);
+    try { fs.writeFileSync(path.join(meetDir(), file), Buffer.alloc(0)); } catch (e) { }
+    meetOpen.add(id); return 'start';
+  }
+  const a = mIndex(), m = a.find(x => x.id === id); if (!m) return null;
+  if (t === 'chunk' && meetOpen.has(id)) { try { fs.appendFileSync(path.join(meetDir(), m.file), Buffer.from(String(o.d || ''), 'base64')); } catch (e) { } return null; }
+  if (t === 'stop') { m.dur = o.dur | 0; m.live = false; meetOpen.delete(id); mSave(a); return 'stop'; }
+  return null;
+}
+ipcMain.on('meet:cfg', e => { const c = mcfg(); e.returnValue = JSON.stringify({ auto: !!(c.auto && c.ok), video: !!c.video }); });
+ipcMain.on('meet:js', e => { try { e.returnValue = fs.readFileSync(path.join(__dirname, 'lib', 'meet-rec.js'), 'utf8'); } catch (x) { e.returnValue = ''; } });
+ipcMain.on('meet:msg', (e, s) => {
+  let host = ''; try { host = new URL(e.sender.getURL()).hostname; } catch (x) { }
+  if (host !== 'meet.google.com') return;
+  const r = meetHandle(String(s)); if (!r) return;
+  if (r === 'start') send('toast', 'Recording this call on your device');
+  else if (r === 'stop') send('toast', 'Recording saved in MET');
+  else if (r.startsWith('error:')) send('toast', r.slice(6));
+  send('meet:changed');
+});
+ipcMain.handle('meet:list', () => {
+  const a = mIndex(), recs = []; let live = null;
+  for (let i = a.length - 1; i >= 0; i--) {
+    const m = a[i], f = path.join(meetDir(), m.file);
+    let st; try { st = fs.statSync(f); } catch (e) { continue; }
+    if (m.live && meetOpen.has(m.id) && !live) live = { t: m.t, title: m.title };
+    recs.push(Object.assign({}, m, { size: st.size, url: pathToFileURL(f).href }));
+  }
+  const c = mcfg(); return { recs, cfg: { auto: !!c.auto, video: !!c.video, ok: !!c.ok }, live };
+});
+ipcMain.handle('meet:set', (e, o) => {
+  const c = mcfg(); ['auto', 'video', 'ok'].forEach(k => { if (typeof o[k] === 'boolean') c[k] = o[k]; });
+  meetCfg = c; try { fs.writeFileSync(path.join(meetDir(), 'config.json'), JSON.stringify(c)); } catch (x) { } return true;
+});
+ipcMain.handle('meet:del', (e, id) => {
+  const a = mIndex(), m = a.find(x => x.id === id); if (!m || meetOpen.has(id)) return false;
+  try { fs.unlinkSync(path.join(meetDir(), m.file)); } catch (x) { } mSave(a.filter(x => x.id !== id)); return true;
+});
+ipcMain.handle('meet:show', (e, id) => { const m = mIndex().find(x => x.id === id); if (m) shell.showItemInFolder(path.join(meetDir(), m.file)); return true; });
 ipcMain.on('adblock:enabled', e => { e.returnValue = adsOn(); });
 ipcMain.on('adblock:js', e => { e.returnValue = ads.JS; });
 ipcMain.on('theme:set', (e, t) => {

@@ -56,6 +56,7 @@ import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.WebChromeClient;
+import android.webkit.PermissionRequest;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -93,6 +94,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.List;
 import java.text.SimpleDateFormat;
 import java.security.KeyStore;
 import java.util.Calendar;
@@ -424,6 +426,7 @@ public class MainActivity extends Activity {
             content.setLayoutParams(contentLp()); bar.setLayoutParams(barLp()); hint.setLayoutParams(hintLp()); dock.setPadding(0, 0, 0, botInset); notesPanel.setPadding(0, 0, 0, botInset);
             if (gamesLayer != null) gamesLayer.setPadding(0, topInset, 0, botInset);
             if (mapsLayer != null) mapsLayer.setPadding(0, topInset, 0, botInset);
+            if (metLayer != null) metLayer.setPadding(0, topInset, 0, botInset);
             if ("ai".equals(libMode)) library.setPadding(0, 0, 0, botInset);
             if (editing && imeUp && !ime) endEdit();
             imeUp = ime;
@@ -488,6 +491,9 @@ public class MainActivity extends Activity {
         for (Tab t : tabs) if (t.web != null) t.web.destroy();
         if (gamesWv != null) gamesWv.destroy();
         if (mapsWv != null) mapsWv.destroy();
+        if (metWv != null) metWv.destroy();
+        if (meetStore != null) meetStore.closeAll();
+        stopService(new Intent(this, MeetService.class));
         stopLoc(); stopService(new Intent(this, NavService.class)); if (tts != null) tts.shutdown();
         inst = null; hnd.removeCallbacks(mediaStop);
         try { stopService(new Intent(this, MediaService.class)); } catch (Throwable e) { }
@@ -503,20 +509,20 @@ public class MainActivity extends Activity {
             if (barsShown && !editing) scheduleHide();
             if (!onB && barsShown && autoHide && !editing && !notesOpen) {
                 Tab ct0 = cur();
-                boolean ov0 = introShown || gamesOpen || mapsOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null;
+                boolean ov0 = introShown || gamesOpen || mapsOpen || metOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null;
                 if (ct0 != null && !ct0.url.isEmpty() && !ov0) { int[] dl = new int[2]; dock.getLocationOnScreen(dl); if (y < dl[1]) hideBars(); }
             }
             nsx = x; nsy = y; nst = e.getEventTime(); swiping = false;
             zoneStart = y > getResources().getDisplayMetrics().heightPixels * .62f;
             Tab t = cur(); boolean onWeb = t != null && !t.url.isEmpty();
-            boolean ov = introShown || gamesOpen || mapsOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null || editing;
+            boolean ov = introShown || gamesOpen || mapsOpen || metOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null || editing;
             if (notesOpen) { swipeOk = !noteEditing; swipeClose = true; }
             else { swipeOk = !ov && !onB && x > dp(32) && (!onWeb || x < W * .4f); swipeClose = false; }
             if (onB) zoneStart = false;
         } else if (a == MotionEvent.ACTION_MOVE && zoneStart && !barsShown && !editing && !notesOpen) {
             float up = nsy - y;
             Tab ct = cur();
-            boolean free = !gamesOpen && !mapsOpen && !introShown && switcher.getVisibility() != View.VISIBLE && library.getVisibility() != View.VISIBLE && customView == null;
+            boolean free = !gamesOpen && !mapsOpen && !metOpen && !introShown && switcher.getVisibility() != View.VISIBLE && library.getVisibility() != View.VISIBLE && customView == null;
             if (free && ct != null && !ct.url.isEmpty() && up > dp(48) && Math.abs(x - nsx) < up * .8f) {
                 zoneStart = false; softTick(); showBars();
             }
@@ -548,6 +554,7 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (introShown) { finishIntro(); return; }
+        if (metOpen) { closeMet(); return; }
         if (mapsOpen) { mapsWv.evaluateJavascript("(window.stormBack?window.stormBack():0)", v -> { if (!"1".equals(v)) closeMaps(); }); return; }
         if (gamesOpen) { gamesWv.evaluateJavascript("(window.stormBack?window.stormBack():0)", v -> { if (!"1".equals(v)) closeGames(); }); return; }
         if (customView != null) { hideCustom(); return; }
@@ -828,6 +835,19 @@ public class MainActivity extends Activity {
             mpB.addView(mpG, new LinearLayout.LayoutParams(dp(72), dp(64)));
             mpB.setOnClickListener(v -> openMaps()); press(mpB);
             col.addView(mpB, top(14)); if (anim) slide(mpB, idx++);
+        }
+        {
+            LinearLayout mtB = new LinearLayout(this); mtB.setGravity(Gravity.CENTER_VERTICAL); mtB.setBackground(box(cf, fg));
+            LinearLayout mtT = new LinearLayout(this); mtT.setOrientation(LinearLayout.VERTICAL); mtT.setPadding(dp(14), dp(10), dp(8), dp(10));
+            mtT.addView(L("MET \u00B7 Google Meet, recorded", 10, fg));
+            mtT.addView(D("Meet now", 26, fg), top(4));
+            mtB.addView(mtT, new LinearLayout.LayoutParams(0, -2, 1f));
+            mtB.addView(vline(fg), new LinearLayout.LayoutParams(LW, dp(64)));
+            FrameLayout mtG = new FrameLayout(this); mtG.setBackgroundColor(acc);
+            TextView mtGt = D("MET", 20, on(acc)); mtGt.setGravity(Gravity.CENTER); mtG.addView(mtGt, new FrameLayout.LayoutParams(-1, -1));
+            mtB.addView(mtG, new LinearLayout.LayoutParams(dp(72), dp(64)));
+            mtB.setOnClickListener(v -> openMet()); press(mtB);
+            col.addView(mtB, top(14)); if (anim) slide(mtB, idx++);
         }
         {
             LinearLayout awB = new LinearLayout(this); awB.setGravity(Gravity.CENTER_VERTICAL); awB.setBackground(box(cf, fg));
@@ -1205,26 +1225,27 @@ public class MainActivity extends Activity {
         addRow(p, false, 6, "Minimize tab", null, v -> { hideOverlay(library); minimizeTab(cur()); });
         addRow(p, false, 7, "Games", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openGames(), 300); });
         addRow(p, false, 8, "Maps", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openMaps(), 300); });
-        addRow(p, false, 9, "Awards", achDoneCount() + "/" + ACH.length, v -> buildAchievements());
-        addRow(p, false, 10, "Bookmarks", null, v -> { buildLibrary(false); });
-        addRow(p, false, 11, "History", null, v -> { buildLibrary(true); });
-        addRow(p, false, 12, "Add bookmark", null, v -> {
+        addRow(p, false, 9, "MET", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openMet(), 300); });
+        addRow(p, false, 10, "Awards", achDoneCount() + "/" + ACH.length, v -> buildAchievements());
+        addRow(p, false, 11, "Bookmarks", null, v -> { buildLibrary(false); });
+        addRow(p, false, 12, "History", null, v -> { buildLibrary(true); });
+        addRow(p, false, 13, "Add bookmark", null, v -> {
             if (t.url.isEmpty() || t.priv) { toast("Open a normal page first"); return; }
             ArrayList<String[]> l = read("bm"); l.add(0, new String[]{t.title, t.url}); write("bm", l); toast("Bookmarked"); ach("bookmark", 1);
         });
-        addRow(p, false, 13, "Share page", null, v -> {
+        addRow(p, false, 14, "Share page", null, v -> {
             if (t.url.isEmpty()) { toast("Open a page first"); return; }
             Intent s = new Intent(Intent.ACTION_SEND); s.setType("text/plain"); s.putExtra(Intent.EXTRA_TEXT, t.url);
             startActivity(Intent.createChooser(s, "Share"));
         });
-        addRow(p, false, 14, "Desktop site", t.desktop ? "On" : "Off", v -> {
+        addRow(p, false, 15, "Desktop site", t.desktop ? "On" : "Off", v -> {
             t.desktop = !t.desktop;
             if (t.web != null) { t.web.getSettings().setUserAgentString(t.desktop ? DESKTOP_UA : chromeUA()); if (!t.url.isEmpty()) t.web.reload(); }
             buildMenu();
         });
-        addRow(p, false, 15, "Ad block", blockAds ? "On" : "Off", v -> { blockAds = !blockAds; sp.edit().putBoolean("ads", blockAds).apply(); applyAdsAll(); buildMenu(); });
-        addRow(p, false, 16, "Settings", null, v -> buildSettings());
-        addRow(p, true, 17, "Clear data", null, v -> {
+        addRow(p, false, 16, "Ad block", blockAds ? "On" : "Off", v -> { blockAds = !blockAds; sp.edit().putBoolean("ads", blockAds).apply(); applyAdsAll(); buildMenu(); });
+        addRow(p, false, 17, "Settings", null, v -> buildSettings());
+        addRow(p, true, 18, "Clear data", null, v -> {
             CookieManager.getInstance().removeAllCookies(null); WebStorage.getInstance().deleteAllData();
             for (Tab x : tabs) if (x.web != null) x.web.clearCache(true);
             sp.edit().remove("hist").apply(); toast("Cleared");
@@ -2128,6 +2149,159 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ================= MET: Google Meet shortcut + call recorder =================
+    FrameLayout metLayer; WebView metWv; boolean metOpen;
+    MeetStore meetStore; String meetJs;
+    PermissionRequest pendingPerm; String[] pendingRes;
+    final java.util.HashMap<WebView, ScriptHandler> meetHandles = new java.util.HashMap<>();
+
+    MeetStore meetStore() { if (meetStore == null) meetStore = new MeetStore(this); return meetStore; }
+
+    class MetBridge {
+        @JavascriptInterface public void act(final String json) {
+            runOnUiThread(() -> {
+                try {
+                    JSONObject o = new JSONObject(json); String a = o.optString("a");
+                    switch (a) {
+                        case "list": pushMet(); break;
+                        case "set": {
+                            SharedPreferences.Editor e = sp.edit();
+                            if (o.has("auto")) e.putBoolean("met_auto", o.getBoolean("auto"));
+                            if (o.has("video")) e.putBoolean("met_video", o.getBoolean("video"));
+                            if (o.has("ok")) e.putBoolean("met_ok", o.getBoolean("ok"));
+                            e.apply(); applyMeetAll(); pushMeetCfg(); pushMet(); break;
+                        }
+                        case "del": meetStore().delete(o.optString("id")); pushMet(); break;
+                        case "share": meetSend(o.optString("id"), false); break;
+                        case "view": meetSend(o.optString("id"), true); break;
+                        case "stop": meetStop(); break;
+                        case "close": closeMet(); break;
+                        case "meet": {
+                            final String u = o.optString("url");
+                            if (u.startsWith("https://meet.google.com/")) { closeMet(); ach("met", 1); hnd.postDelayed(() -> newMeetTab(u), 350); }
+                            break;
+                        }
+                    }
+                } catch (Exception e) { }
+            });
+        }
+    }
+
+    void newMeetTab(String url) {
+        Tab t = new Tab(); t.desktop = true; tabs.add(t);
+        achSet("tabs3", tabs.size()); select(tabs.size() - 1); load(url);
+        if (switcher.getVisibility() == View.VISIBLE) hideOverlay(switcher);
+    }
+
+    void pushMeetCfg() {
+        String js = "window.__stormMeetCfg={auto:" + (sp.getBoolean("met_auto", true) && sp.getBoolean("met_ok", false)) + ",video:" + sp.getBoolean("met_video", false) + "}";
+        for (Tab t : tabs) if (t.web != null && t.url != null && t.url.contains("meet.google.com")) t.web.evaluateJavascript(js, null);
+    }
+
+    void openMet() {
+        endEdit();
+        if (metLayer == null) {
+            metLayer = new FrameLayout(this);
+            metWv = new WebView(this);
+            WebSettings ws = metWv.getSettings();
+            ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setAllowFileAccess(true);
+            ws.setMediaPlaybackRequiresUserGesture(false);
+            metWv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            metWv.addJavascriptInterface(new MetBridge(), "StormMeetUI");
+            metWv.setWebViewClient(new WebViewClient());
+            metLayer.addView(metWv, new FrameLayout.LayoutParams(-1, -1));
+            wrapper.addView(metLayer, new FrameLayout.LayoutParams(-1, -1));
+        }
+        metLayer.setBackgroundColor(PAPER); metWv.setBackgroundColor(PAPER);
+        metLayer.setPadding(0, topInset, 0, botInset);
+        metWv.loadUrl("file:///android_asset/meet/index.html?oled=" + (oled ? 1 : 0) + "&mini=" + (mini ? 1 : 0) + "&acc=" + Uri.encode(String.format("#%06X", accentColor() & 0xFFFFFF)));
+        metOpen = true; showOverlay(metLayer); confirmH(); ach("met", 1);
+    }
+
+    void closeMet() {
+        if (!metOpen) return;
+        metOpen = false; hideOverlay(metLayer);
+        if (metWv != null) metWv.loadUrl("about:blank");
+    }
+
+    void pushMet() {
+        if (metWv == null) return;
+        try {
+            JSONObject d = new JSONObject();
+            d.put("recs", meetStore().list());
+            JSONObject c = new JSONObject();
+            c.put("auto", sp.getBoolean("met_auto", true)); c.put("video", sp.getBoolean("met_video", false)); c.put("ok", sp.getBoolean("met_ok", false));
+            d.put("cfg", c);
+            JSONObject lv = meetStore().live();
+            if (lv != null) { JSONObject l = new JSONObject(); l.put("t", lv.optLong("t")); l.put("title", lv.optString("title")); d.put("live", l); } else d.put("live", JSONObject.NULL);
+            String js = d.toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+            metWv.evaluateJavascript("window.metData&&window.metData(" + js + ")", null);
+        } catch (Exception e) { }
+    }
+
+    void meetSend(String id, boolean view) {
+        File f = meetStore().file(id);
+        if (f == null || !f.exists()) { toast("Recording not found"); return; }
+        try {
+            Uri u = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+            String n = f.getName().toLowerCase(), mime = n.endsWith(".mp4") ? "video/mp4" : n.endsWith(".m4a") ? "audio/mp4" : "video/webm";
+            Intent i = new Intent(view ? Intent.ACTION_VIEW : Intent.ACTION_SEND).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (view) i.setDataAndType(u, mime); else { i.setType(mime); i.putExtra(Intent.EXTRA_STREAM, u); }
+            startActivity(Intent.createChooser(i, view ? "Play with" : "Share recording"));
+        } catch (Exception e) { toast("Could not open the recording"); }
+    }
+
+    String meetScript() {
+        try {
+            if (meetJs == null) {
+                java.io.InputStream in = getAssets().open("meet/rec.js"); java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] b = new byte[4096]; int n; while ((n = in.read(b)) > 0) bo.write(b, 0, n); in.close(); meetJs = bo.toString("UTF-8");
+            }
+            boolean on = sp.getBoolean("met_auto", true) && sp.getBoolean("met_ok", false);
+            return "window.__stormMeetCfg={auto:" + on + ",video:" + sp.getBoolean("met_video", false) + "};" + meetJs;
+        } catch (Exception e) { return null; }
+    }
+
+    void applyMeet(WebView w) {
+        try {
+            ScriptHandler old = meetHandles.remove(w); if (old != null) old.remove();
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
+            String js = meetScript(); if (js == null) return;
+            meetHandles.put(w, WebViewCompat.addDocumentStartJavaScript(w, js, new HashSet<>(Collections.singletonList("https://meet.google.com"))));
+        } catch (Throwable e) { }
+    }
+
+    void applyMeetAll() { for (Tab t : tabs) if (t.web != null) applyMeet(t.web); }
+
+    void setupMeet(WebView w) {
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+                WebViewCompat.addWebMessageListener(w, "StormMeet", new HashSet<>(Collections.singletonList("https://meet.google.com")),
+                    (view, message, origin, isMain, reply) -> { String d = message.getData(); if (d != null) meetMsg(d); });
+            applyMeet(w);
+        } catch (Throwable e) { }
+    }
+
+    void meetMsg(String d) {
+        String r = meetStore().handle(d);
+        if (r == null) return;
+        if (r.equals("start")) {
+            ach("met_rec", 1);
+            try {
+                Intent i = new Intent(this, MeetService.class).putExtra("title", "Google Meet");
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+            } catch (Exception e) { }
+            toast("Recording this call on your device");
+        } else if (r.equals("stop")) {
+            stopService(new Intent(this, MeetService.class)); toast("Recording saved in MET"); if (metOpen) pushMet();
+        } else if (r.startsWith("error:")) toast(r.substring(6));
+    }
+
+    static void meetStop() {
+        final MainActivity a = inst;
+        if (a != null) a.runOnUiThread(() -> { for (Tab t : a.tabs) if (t.web != null && t.url != null && t.url.contains("meet.google.com")) t.web.evaluateJavascript("window.__stormRecStop&&window.__stormRecStop()", null); });
+    }
+
     // ================= maps & turn-by-turn navigation =================
     FrameLayout mapsLayer; WebView mapsWv; boolean mapsOpen, navActive, askedNotif;
     android.location.LocationManager locMgr; android.location.LocationListener locL;
@@ -2240,6 +2414,13 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int rc, String[] perms, int[] res) {
         super.onRequestPermissionsResult(rc, perms, res);
+        if (rc == 33) {
+            PermissionRequest p = pendingPerm; String[] pr = pendingRes; pendingPerm = null;
+            if (p != null) {
+                boolean all = res.length > 0; for (int g : res) if (g != PackageManager.PERMISSION_GRANTED) all = false;
+                try { if (all) p.grant(pr); else p.deny(); } catch (Exception e) { }
+            }
+        }
         if (rc == 31) {
             if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startLoc();
             else if (mapsWv != null) mapsWv.evaluateJavascript("window.stormLocError&&window.stormLocError('location permission denied')", null);
@@ -2294,6 +2475,8 @@ public class MainActivity extends Activity {
         {"games", "PLAY", "Player one", "Open Games and start any game.", "1", "games"},
         {"maps", "MAP", "Wayfinder", "Open Maps from Home or the menu. That's all.", "1", "maps"},
         {"maps_route", "GPS", "Navigator", "Get directions: open Maps, search for a place and tap it.", "1", "maps"},
+        {"met", "MET", "On the call", "Open MET from Home or the menu.", "1", "met"},
+        {"met_rec", "REC", "On the record", "Join a Google Meet call with recording on and leave it.", "1", "met"},
         {"maps_nav", "ROAD", "Road tripper", "Open Maps, pick a place and tap Start for turn-by-turn directions.", "1", "maps"},
         {"game_score", "WIN", "High scorer", "Do well in a game: Snake 5, a 128 tile in 2048, 3 pipes in Flap, finish Memory, or draw Tic-Tac-Toe.", "1", "games"},
         {"private", "HIDE", "Incognito", "Open a private tab: MENU \u2192 Private tab.", "1", "private"},
@@ -2405,6 +2588,7 @@ public class MainActivity extends Activity {
             else if (act.equals("ai")) openAi();
             else if (act.equals("games")) openGames();
             else if (act.equals("maps")) openMaps();
+            else if (act.equals("met")) openMet();
             else if (act.equals("update")) checkUpdate(true);
             else if (act.equals("tour")) showIntro(false);
         }, 380);
@@ -2482,6 +2666,7 @@ public class MainActivity extends Activity {
 
     // what changed, newest first: version, glyph, title, body
     static final String[][] CHANGES = {
+        {"3.20", "MET", "Google Meet,\nrecorded.", "New MET section: start or join a Google Meet call without leaving Storm, and every call is recorded on your device. Find, play and share recordings in MET."},
         {"3.18", "MORE MAPS", "Maps, now\nsmarter.", "Satellite, terrain and dark map styles. Heading-up navigation, multiple stops, avoid tolls or highways, speed limit signs, place details, a parked-car marker, recent places and sharing."},
         {"3.17", "MAPS", "Maps and\nnavigation.", "Search places, get drive, bike or walk routes and follow turn-by-turn directions with voice. Open Maps from Home or the menu."},
         {"3.15", "NOTES", "Pictures and\nlinks in notes.", "Add photos to any note with the Photo button, and tap any web address in a note to open the site."},
@@ -3244,6 +3429,7 @@ public class MainActivity extends Activity {
         w.setBackgroundColor(oled ? PAPER : WHITE); w.setOverScrollMode(View.OVER_SCROLL_NEVER);
         w.addJavascriptInterface(new MediaBridge(), "StormMedia");
         applyAds(t, w);
+        setupMeet(w);
         if (Build.VERSION.SDK_INT >= 29 && oled && sp.getBoolean("darkpages", true)) s.setForceDark(WebSettings.FORCE_DARK_ON);
         w.setOnTouchListener((v, e) -> {
             int a = e.getActionMasked();
@@ -3289,6 +3475,24 @@ public class MainActivity extends Activity {
                 wrapper.addView(v, new FrameLayout.LayoutParams(-1, -1));
             }
             @Override public void onHideCustomView() { hideCustom(); }
+            @Override public void onPermissionRequest(final PermissionRequest req) {
+                runOnUiThread(() -> {
+                    boolean meet = req.getOrigin() != null && "meet.google.com".equals(req.getOrigin().getHost());
+                    if (!meet) { req.deny(); return; }
+                    final ArrayList<String> res = new ArrayList<>(), need = new ArrayList<>();
+                    for (String r : req.getResources()) {
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) { res.add(r); if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(android.Manifest.permission.RECORD_AUDIO); }
+                        else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) { res.add(r); if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) need.add(android.Manifest.permission.CAMERA); }
+                    }
+                    if (res.isEmpty()) { req.deny(); return; }
+                    String[] ra = res.toArray(new String[0]);
+                    if (need.isEmpty()) { req.grant(ra); return; }
+                    if (pendingPerm != null) pendingPerm.deny();
+                    pendingPerm = req; pendingRes = ra;
+                    requestPermissions(need.toArray(new String[0]), 33);
+                });
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest r) { if (pendingPerm == r) pendingPerm = null; }
         });
         w.setDownloadListener((url, ua, cd, mime, len) -> {
             try {

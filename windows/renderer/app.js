@@ -277,6 +277,7 @@ function homeHTML(priv) {
       <div class="blockcell" data-act="google"><div class="l"><div class="L">Google account</div><div class="D">Sign in</div></div><div class="g D">G</div></div>
       <div class="blockcell" data-act="games"><div class="l"><div class="L">Mini games · offline</div><div class="D">Play now</div></div><div class="g D" style="font-size:22px">Play</div></div>
       <div class="blockcell" data-act="maps"><div class="l"><div class="L">Maps · routes & voice navigation</div><div class="D">Go places</div></div><div class="g D" style="font-size:22px">Map</div></div>
+      <div class="blockcell" data-act="met"><div class="l"><div class="L">MET · Google Meet, recorded</div><div class="D">Meet now</div></div><div class="g D" style="font-size:22px">MET</div></div>
       <div class="blockcell" data-act="awards"><div class="l"><div class="L">Achievements · easy to earn</div><div class="D">Awards</div></div><div class="g D" style="font-size:22px">${achDoneCount()}/${ACH.length}</div></div>
       <div class="blockcell" data-act="ai"><div class="l"><div class="L">AI assistant · ${esc(AIS[S.aiSel || 0][0])}</div><div class="D">Ask anything</div></div><div class="g D" style="background:${acc};color:#111">AI</div></div>
     </div>
@@ -300,10 +301,10 @@ function renderMenu() {
   const t = T();
   openSheet('menu', `<h2 class="D stitle">Menu</h2><div class="panel">
     ${row(1, 'New tab', '', 'newtab')}${row(2, 'Private tab', '', 'newprivate')}${row(3, 'Notes', '', 'notes')}
-    ${row(4, 'AI assistant', '', 'ai')}${row(5, 'Minimize tab', 'Ctrl+M', 'minimize')}${row(6, 'Games', 'Offline', 'games')}${row(7, 'Maps', 'Navigate', 'maps')}${row(8, 'Awards', achDoneCount() + '/' + ACH.length, 'awards')}${row(9, 'Bookmarks', '', 'bookmarks')}${row(10, 'History', '', 'history')}
-    ${row(11, 'Add bookmark', '', 'bookmark')}${row(12, 'Find in page', '', 'find')}
-    ${row(13, 'Full screen', 'F11', 'fullscreen')}${row(14, 'Ad block', S.settings.ads ? 'On' : 'Off', 'toggleads2')}
-    ${row(15, 'Settings', '', 'settings')}${row(16, 'Check for updates', 'v' + appVersion, 'update')}${row(17, 'Clear data', '', 'cleardata')}
+    ${row(4, 'AI assistant', '', 'ai')}${row(5, 'Minimize tab', 'Ctrl+M', 'minimize')}${row(6, 'Games', 'Offline', 'games')}${row(7, 'Maps', 'Navigate', 'maps')}${row(8, 'MET', 'Meet', 'met')}${row(9, 'Awards', achDoneCount() + '/' + ACH.length, 'awards')}${row(10, 'Bookmarks', '', 'bookmarks')}${row(11, 'History', '', 'history')}
+    ${row(12, 'Add bookmark', '', 'bookmark')}${row(13, 'Find in page', '', 'find')}
+    ${row(14, 'Full screen', 'F11', 'fullscreen')}${row(15, 'Ad block', S.settings.ads ? 'On' : 'Off', 'toggleads2')}
+    ${row(16, 'Settings', '', 'settings')}${row(17, 'Check for updates', 'v' + appVersion, 'update')}${row(18, 'Clear data', '', 'cleardata')}
   </div>`);
 }
 function renderBookmarks() {
@@ -555,6 +556,7 @@ let introIdx = 0, introTimer = null, introTyper = null, introFirst = false, intr
 
 // what changed, newest first: version, glyph, title, body
 const CHANGES = [
+  ['3.20', 'MET', 'Google Meet,\nrecorded.', 'New MET section: start or join a Google Meet call without leaving Storm, and every call is recorded on your device. Find, play and share recordings in MET.'],
   ['3.18', 'MORE MAPS', 'Maps, now\nsmarter.', 'Satellite, terrain and dark map styles. Heading-up navigation, multiple stops, avoid tolls or highways, speed limit signs, place details, a parked-car marker, recent places and sharing.'],
   ['3.17', 'MAPS', 'Maps and\nnavigation.', 'Search places, get drive, bike or walk routes and follow turn-by-turn directions with voice. Open Maps from Home or the menu.'],
   ['3.15', 'NOTES', 'Pictures and\nlinks in notes.', 'Add photos to any note — click Photo, paste, or drop them in — and click any web address in a note to open the site.'],
@@ -655,10 +657,28 @@ function openMaps() {
   $('#maps').classList.add('on'); setTimeout(() => { try { $('#mframe').focus(); } catch (e) { } }, 100);
 }
 function closeMaps() { $('#maps').classList.remove('on'); $('#mframe').src = 'about:blank'; }
+function openMet() {
+  closeSheet();
+  $('#metframe').src = 'meet/index.html?oled=' + (S.settings.oled ? 1 : 0) + '&mini=' + ((S.settings.theme | 0) === 2 ? 1 : 0) + '&acc=' + encodeURIComponent(getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#FF5500');
+  $('#met').classList.add('on'); ach('met');
+}
+function closeMet() { $('#met').classList.remove('on'); $('#metframe').src = 'about:blank'; }
+async function metPush() { try { const d = await window.storm.meetList(); const f = $('#metframe'); if (f && f.contentWindow) f.contentWindow.postMessage({ metData: d }, '*'); } catch (e) { } }
+function metAct(o) {
+  if (o.a === 'list') metPush();
+  else if (o.a === 'set') window.storm.meetSet(o).then(metPush);
+  else if (o.a === 'del') window.storm.meetDel(o.id).then(metPush);
+  else if (o.a === 'share' || o.a === 'view') window.storm.meetShow(o.id);
+  else if (o.a === 'stop') { document.querySelectorAll('webview').forEach(w => { try { if (/meet\.google\.com/.test(w.getURL())) w.executeJavaScript('window.__stormRecStop&&window.__stormRecStop()'); } catch (e) { } }); setTimeout(metPush, 1500); }
+  else if (o.a === 'close') closeMet();
+  else if (o.a === 'meet') { if (/^https:\/\/meet\.google\.com\//.test(o.url)) { closeMet(); newTab(o.url, false); } }
+}
+window.storm.on('meet:changed', () => { ach('met_rec'); if ($('#met').classList.contains('on')) metPush(); });
 function closeGames() { $('#games').classList.remove('on'); $('#gframe').src = 'about:blank'; }
 window.addEventListener('message', e => {
   const d = e.data; if (!d) return;
-  if (d.stormMaps === 'close') closeMaps();
+  if (d.stormMet) metAct(d.stormMet);
+  else if (d.stormMaps === 'close') closeMaps();
   else if (d.stormMaps === 'open') { closeMaps(); if (/^https?:/i.test(d.url)) newTab(d.url, false); else window.storm.openExternal(d.url); }
   else if (d.stormMaps === 'share') { try { navigator.clipboard.writeText(d.text); toast('Link copied to clipboard'); } catch (e) { toast('Could not copy the link'); } }
   else if (d.stormMaps === 'event') { if (d.name === 'open') ach('maps'); else if (d.name === 'route') ach('maps_route'); else if (d.name === 'nav') ach('maps_nav'); }
@@ -679,6 +699,8 @@ const ACH = [
   ['ai', 'AI', 'Curious mind', 'Open the AI assistant (Ctrl+Shift+A). That\'s all.', 1, 'ai'],
   ['games', 'PLAY', 'Player one', 'Open Games and start any game.', 1, 'games'],
   ['maps', 'MAP', 'Wayfinder', 'Open Maps from Home or the menu. That\'s all.', 1, 'maps'],
+  ['met', 'MET', 'On the call', 'Open MET from Home or the menu.', 1, 'met'],
+  ['met_rec', 'REC', 'On the record', 'Join a Google Meet call with recording on and leave it.', 1, 'met'],
   ['maps_route', 'GPS', 'Navigator', 'Get directions: open Maps, search for a place and click it.', 1, 'maps'],
   ['maps_nav', 'ROAD', 'Road tripper', 'Open Maps, pick a place and click Start for turn-by-turn directions.', 1, 'maps'],
   ['game_score', 'WIN', 'High scorer', 'Do well in a game: Snake 5, a 128 tile in 2048, 3 pipes in Flap, finish Memory, or draw Tic-Tac-Toe.', 1, 'games'],
@@ -741,6 +763,7 @@ function achAction(act) {
   else if (act === 'ai') renderAI();
   else if (act === 'games') openGames();
   else if (act === 'maps') openMaps();
+  else if (act === 'met') openMet();
   else if (act === 'update') checkUpdate(true);
   else if (act === 'tour') showIntro(false);
 }
@@ -760,6 +783,7 @@ const ACT = {
   tabsel: a => select(+a.dataset.i),
   games: openGames,
   maps: openMaps,
+  met: openMet,
   awards: renderAch,
   achgo: a => { closeSheet(); setTimeout(() => achAction(a.dataset.a), 300); },
   tabmin: (a, e) => { e.stopPropagation(); minimizeTab(tabs[+a.dataset.i]); },
@@ -917,7 +941,7 @@ function command(c) {
   else if (c === 'ai') renderAI();
   else if (c === 'fullscreen') storm.fullscreen();
   else if (c === 'zoomin') zoom(.1); else if (c === 'zoomout') zoom(-.1); else if (c === 'zoom0') zoom(0);
-  else if (c === 'esc') { if ($('#maps').classList.contains('on')) { closeMaps(); return; } if ($('#games').classList.contains('on')) { closeGames(); return; } closeSheet(); if ($('#notes').classList.contains('on')) closeNotes(); closeFind(); }
+  else if (c === 'esc') { if ($('#met').classList.contains('on')) { closeMet(); return; } if ($('#maps').classList.contains('on')) { closeMaps(); return; } if ($('#games').classList.contains('on')) { closeGames(); return; } closeSheet(); if ($('#notes').classList.contains('on')) closeNotes(); closeFind(); }
 }
 document.addEventListener('keydown', e => {
   if ($('#intro')) {

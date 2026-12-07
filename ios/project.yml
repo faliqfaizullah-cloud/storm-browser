@@ -19,6 +19,8 @@ targets:
         type: folder
       - path: Maps
         type: folder
+      - path: Meet
+        type: folder
     info:
       path: Info.plist
       properties:
@@ -38,6 +40,8 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
         NSLocationWhenInUseUsageDescription: Storm uses your location to show you on the map and give turn-by-turn directions.
+        NSCameraUsageDescription: Storm uses the camera for video calls such as Google Meet.
+        NSMicrophoneUsageDescription: Storm uses the microphone for calls such as Google Meet, and to record them on your device.
         UIBackgroundModes:
           - audio
           - location

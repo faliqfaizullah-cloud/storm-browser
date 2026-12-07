@@ -4,3 +4,10 @@ const { webFrame, ipcRenderer } = require('electron');
 try {
   if (ipcRenderer.sendSync('adblock:enabled')) webFrame.executeJavaScript(ipcRenderer.sendSync('adblock:js'));
 } catch (e) { }
+// Google Meet: call recorder (MET)
+try {
+  if (location.hostname === 'meet.google.com') {
+    webFrame.executeJavaScript('window.__stormMeetCfg=' + ipcRenderer.sendSync('meet:cfg') + ';' + ipcRenderer.sendSync('meet:js'));
+    window.addEventListener('message', ev => { if (ev.source === window && ev.data && typeof ev.data.__stormMeet === 'string') ipcRenderer.send('meet:msg', ev.data.__stormMeet); });
+  }
+} catch (e) { }

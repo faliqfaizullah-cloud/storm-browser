@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Storm MET</title>
+<style>
+:root{--paper:#F0EEE9;--ink:#111;--acc:#FF5500;--lw:2px}
+body.oled{--paper:#000;--ink:#F2F2F2}
+body.mini{--paper:#fff;--ink:#1C1C1E;--lw:1px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--paper);color:var(--ink);
+  font-family:'Bahnschrift','Roboto Condensed','AvenirNextCondensed-DemiBold','sans-serif-condensed','Arial Narrow',sans-serif}
+#app{padding:12px 12px 40px;max-width:640px;margin:0 auto}
+.D{font-weight:900;text-transform:uppercase;letter-spacing:-.01em;line-height:.9;font-stretch:condensed}
+.L{font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:12px;font-stretch:condensed}
+body.mini .D{font-weight:300;text-transform:none;letter-spacing:0;line-height:1.05;font-stretch:normal}
+body.mini .L{font-weight:500;text-transform:none;letter-spacing:.01em;font-stretch:normal}
+.box{border:var(--lw) solid var(--ink);background:var(--paper);margin-top:12px}
+.top{display:flex;align-items:flex-start;justify-content:space-between}
+h1{margin:0;font-size:64px}
+.tag{background:var(--ink);color:var(--paper);border:0;padding:10px 16px;font:inherit;font-weight:800;text-transform:uppercase;font-size:13px;letter-spacing:.05em;cursor:pointer}
+body.mini .tag{text-transform:none;font-weight:500}
+.tag:active{transform:scale(.96)}
+.cell{display:flex;align-items:stretch;cursor:pointer}
+.cell .t{flex:1;padding:12px 14px}
+.cell .t .D{font-size:28px;margin-top:5px}
+.cell .g{width:84px;background:var(--acc);color:#111;border-left:var(--lw) solid var(--ink);display:flex;align-items:center;justify-content:center;font-size:22px}
+.cell:active{opacity:.8}
+.join{display:flex}
+.join input{flex:1;min-width:0;border:0;border-right:var(--lw) solid var(--ink);background:var(--paper);color:var(--ink);padding:14px;font:inherit;font-size:18px;font-weight:700;outline:0;user-select:text;-webkit-user-select:text}
+.join button{border:0;background:var(--ink);color:var(--paper);padding:0 20px;font:inherit;font-weight:900;font-size:15px;text-transform:uppercase;cursor:pointer}
+.live{background:#d11;color:#fff;padding:12px 14px;display:none;align-items:center;gap:10px}
+.live .D{font-size:22px}
+.live button{margin-left:auto;border:2px solid #fff;background:none;color:#fff;font:inherit;font-weight:800;padding:8px 12px;cursor:pointer;text-transform:uppercase}
+.sec{padding:10px 14px;background:var(--ink);color:var(--paper)}
+.row{display:flex;align-items:center;gap:10px;padding:12px 14px;border-top:var(--lw) solid var(--ink)}
+.row .n{flex:1;font-size:16px;font-weight:700}
+.row .n small{display:block;font-weight:400;opacity:.7;font-size:12px;margin-top:2px}
+.segs{display:flex;border:var(--lw) solid var(--ink)}
+.segs button{border:0;border-right:var(--lw) solid var(--ink);background:none;color:var(--ink);padding:8px 12px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;text-transform:uppercase}
+body.mini .segs button{text-transform:none;font-weight:500}
+.segs button:last-child{border-right:0}
+.segs button.on{background:var(--ink);color:var(--paper)}
+.rec{border-top:var(--lw) solid var(--ink);padding:12px 14px}
+.rec b{font-size:18px;display:block}
+.rec .m{opacity:.7;font-size:12px;margin:3px 0 9px}
+.rec .bt{display:flex;gap:6px}
+.rec .bt button{flex:1;padding:10px 4px;border:var(--lw) solid var(--ink);background:var(--paper);color:var(--ink);font:inherit;font-weight:800;font-size:13px;cursor:pointer;text-transform:uppercase}
+body.mini .rec .bt button{text-transform:none;font-weight:500}
+.rec .bt .del.sure{background:#d11;color:#fff;border-color:#d11}
+.rec audio,.rec video{width:100%;margin-top:10px;display:block}
+.empty{padding:18px 14px;opacity:.7;line-height:1.4}
+#notice{display:none;padding:14px;line-height:1.4;border:var(--lw) solid var(--ink);margin-top:12px;background:var(--acc);color:#111}
+#notice p{margin:6px 0 12px;font-size:15px}
+#notice button{background:#111;color:#fff;border:0;padding:11px 16px;font:inherit;font-weight:800;text-transform:uppercase;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top"><h1 class="D">MET</h1><button class="tag" id="done">Done</button></div>
+  <div class="L" style="opacity:.65;margin-top:2px">Google Meet, inside Storm · calls recorded on this device</div>
+  <div id="notice"><div class="L">Before you record</div><p>Storm records your Meet calls to this device only. In many places you must tell everyone on a call before recording it, and a few places require everyone to agree. A red REC badge shows at the top of the call whenever recording is on. Turn it off below any time.</p><button id="ok">I understand</button></div>
+  <div class="box live" id="live"><div class="D">● Recording</div><span class="L" id="livet"></span><button id="stop">Stop</button></div>
+  <div class="box cell" id="new"><div class="t"><div class="L">Start an instant meeting</div><div class="D">New meeting</div></div><div class="g D">Go</div></div>
+  <div class="box join"><input id="code" placeholder="Meeting code or link" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="join">Join</button></div>
+  <div class="box cell" id="home"><div class="t"><div class="L">Calendar &amp; upcoming meetings</div><div class="D">Meet home</div></div><div class="g D">Open</div></div>
+  <div class="box">
+    <div class="sec L">Recording settings</div>
+    <div class="row"><div class="n">Record every call<small>Starts by itself when you join</small></div><div class="segs" id="s-auto"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+    <div class="row"><div class="n">Quality<small>Picture uses more battery &amp; storage</small></div><div class="segs" id="s-video"><button data-v="0">Audio</button><button data-v="1">+ Video</button></div></div>
+  </div>
+  <div class="box"><div class="sec L">Recordings</div><div id="recs"></div></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  const Q = new URLSearchParams(location.search), $ = s => document.querySelector(s);
+  if (Q.get('oled') === '1') document.body.classList.add('oled');
+  if (Q.get('mini') === '1') document.body.classList.add('mini');
+  document.documentElement.style.setProperty('--acc', Q.get('acc') || '#FF5500');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function host(o) {
+    try {
+      if (window.StormMeetUI) window.StormMeetUI.act(JSON.stringify(o));
+      else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.StormMeetUI) window.webkit.messageHandlers.StormMeetUI.postMessage(o);
+      else parent.postMessage({ stormMet: o }, '*');
+    } catch (e) { }
+  }
+  let D = { recs: [], cfg: { auto: true, video: false, ok: false }, live: null }, openId = null, sure = null, tick = null;
+  const fmtDur = s => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+  const fmtSize = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+  const fmtWhen = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  function render() {
+    $('#notice').style.display = D.cfg.ok ? 'none' : 'block';
+    document.querySelectorAll('#s-auto button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === !!D.cfg.auto));
+    document.querySelectorAll('#s-video button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === !!D.cfg.video));
+    const lv = $('#live'); clearInterval(tick);
+    if (D.live) { lv.style.display = 'flex'; const f = () => { $('#livet').textContent = fmtDur((Date.now() - D.live.t) / 1000) + ' · ' + D.live.title; }; f(); tick = setInterval(f, 1000); } else lv.style.display = 'none';
+    const box = $('#recs');
+    if (!D.recs.length) { box.innerHTML = '<div class="empty">No recordings yet. Join a Google Meet call and it will appear here when you leave the call.</div>'; return; }
+    box.innerHTML = D.recs.map(r => '<div class="rec" data-id="' + esc(r.id) + '"><b class="D">' + esc(r.title) + '</b><div class="m">' + fmtWhen(r.t) + ' · ' + fmtDur(r.dur) + ' · ' + fmtSize(r.size) + ' · ' + (r.kind === 'video' ? 'video' : 'audio') + '</div>' +
+      '<div class="bt"><button data-a="play">' + (openId === r.id ? 'Hide' : 'Play') + '</button><button data-a="share">Share</button><button data-a="del" class="del ' + (sure === r.id ? 'sure' : '') + '">' + (sure === r.id ? 'Sure?' : 'Delete') + '</button></div>' +
+      (openId === r.id ? '<' + (r.kind === 'video' ? 'video' : 'audio') + ' controls playsinline autoplay src="' + esc(r.url) + '"></' + (r.kind === 'video' ? 'video' : 'audio') + '>' : '') + '</div>').join('');
+    const m = box.querySelector('audio,video'); if (m) m.onerror = () => { host({ a: 'view', id: openId }); toast2(); };
+  }
+  function toast2() { openId = null; render(); }
+  window.metData = function (d) { if (d) { D = d; render(); } };
+  window.addEventListener('message', e => { if (e.data && e.data.metData) window.metData(e.data.metData); });
+  $('#recs').addEventListener('click', e => {
+    const b = e.target.closest('button'), row = e.target.closest('.rec'); if (!b || !row) return; const id = row.dataset.id, a = b.dataset.a;
+    if (a === 'play') { openId = openId === id ? null : id; render(); }
+    else if (a === 'share') host({ a: 'share', id });
+    else if (a === 'del') { if (sure === id) { sure = null; host({ a: 'del', id }); } else { sure = id; render(); setTimeout(() => { if (sure === id) { sure = null; render(); } }, 3000); } }
+  });
+  document.querySelectorAll('#s-auto button').forEach(b => b.onclick = () => { D.cfg.auto = b.dataset.v === '1'; render(); host({ a: 'set', auto: D.cfg.auto }); });
+  document.querySelectorAll('#s-video button').forEach(b => b.onclick = () => { D.cfg.video = b.dataset.v === '1'; render(); host({ a: 'set', video: D.cfg.video }); });
+  $('#ok').onclick = () => { D.cfg.ok = true; render(); host({ a: 'set', ok: true }); };
+  $('#new').onclick = () => host({ a: 'meet', url: 'https://meet.google.com/new' });
+  $('#home').onclick = () => host({ a: 'meet', url: 'https://meet.google.com/landing' });
+  function join() {
+    let v = $('#code').value.trim(); if (!v) return;
+    const m = /([a-z]{3}-[a-z]{4}-[a-z]{3})/i.exec(v);
+    if (/^https?:\/\//i.test(v) && /meet\.google\.com/i.test(v)) host({ a: 'meet', url: v });
+    else if (m) host({ a: 'meet', url: 'https://meet.google.com/' + m[1].toLowerCase() });
+    else host({ a: 'meet', url: 'https://meet.google.com/' + encodeURIComponent(v.replace(/\s+/g, '-').toLowerCase()) });
+  }
+  $('#join').onclick = join; $('#code').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+  $('#stop').onclick = () => host({ a: 'stop' });
+  $('#done').onclick = () => host({ a: 'close' });
+  window.stormBack = function () { return 0; };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') host({ a: 'close' }); });
+  render(); host({ a: 'list' });
+})();
+</script>
+</body>
+</html>

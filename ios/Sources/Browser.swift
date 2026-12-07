@@ -29,6 +29,8 @@ final class TabState: NSObject, ObservableObject, Identifiable, WKNavigationDele
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
         AdBlock.attach(to: cfg.userContentController)
+        cfg.userContentController.add(MeetStore.shared, name: "StormMeet")
+        if let ms = MeetStore.script() { cfg.userContentController.addUserScript(ms) }
         let w = WKWebView(frame: .zero, configuration: cfg)
         w.navigationDelegate = self
         w.uiDelegate = self
@@ -83,15 +85,23 @@ final class TabState: NSObject, ObservableObject, Identifiable, WKNavigationDele
         if !priv && !u.isEmpty { Store.shared.addHistory(title: t, url: u) }
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if let u = navigationAction.request.url, let s = u.scheme?.lowercased(),
-           !["http", "https", "about", "file", "data", "blob"].contains(s) {
+    // camera and microphone are only ever offered to Google Meet
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(origin.host == "meet.google.com" ? .grant : .deny)
+    }
+
+    // Meet only works in the desktop version of the site
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences,
+                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        if let u = navigationAction.request.url, let sc = u.scheme?.lowercased(),
+           !["http", "https", "about", "file", "data", "blob"].contains(sc) {
             UIApplication.shared.open(u)
-            decisionHandler(.cancel)
+            decisionHandler(.cancel, preferences)
             return
         }
-        decisionHandler(.allow)
+        if navigationAction.request.url?.host == "meet.google.com" { preferences.preferredContentMode = .desktop }
+        decisionHandler(.allow, preferences)
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
