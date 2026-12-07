@@ -427,6 +427,7 @@ public class MainActivity extends Activity {
             if (gamesLayer != null) gamesLayer.setPadding(0, topInset, 0, botInset);
             if (mapsLayer != null) mapsLayer.setPadding(0, topInset, 0, botInset);
             if (metLayer != null) metLayer.setPadding(0, topInset, 0, botInset);
+            if (rdLayer != null) rdLayer.setPadding(0, topInset, 0, botInset);
             if ("ai".equals(libMode)) library.setPadding(0, 0, 0, botInset);
             if (editing && imeUp && !ime) endEdit();
             imeUp = ime;
@@ -492,6 +493,7 @@ public class MainActivity extends Activity {
         if (gamesWv != null) gamesWv.destroy();
         if (mapsWv != null) mapsWv.destroy();
         if (metWv != null) metWv.destroy();
+        if (rdWv != null) rdWv.destroy();
         if (meetStore != null) meetStore.closeAll();
         stopService(new Intent(this, MeetService.class));
         stopLoc(); stopService(new Intent(this, NavService.class)); if (tts != null) tts.shutdown();
@@ -509,20 +511,20 @@ public class MainActivity extends Activity {
             if (barsShown && !editing) scheduleHide();
             if (!onB && barsShown && autoHide && !editing && !notesOpen) {
                 Tab ct0 = cur();
-                boolean ov0 = introShown || gamesOpen || mapsOpen || metOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null;
+                boolean ov0 = introShown || gamesOpen || mapsOpen || metOpen || rdOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null;
                 if (ct0 != null && !ct0.url.isEmpty() && !ov0) { int[] dl = new int[2]; dock.getLocationOnScreen(dl); if (y < dl[1]) hideBars(); }
             }
             nsx = x; nsy = y; nst = e.getEventTime(); swiping = false;
             zoneStart = y > getResources().getDisplayMetrics().heightPixels * .62f;
             Tab t = cur(); boolean onWeb = t != null && !t.url.isEmpty();
-            boolean ov = introShown || gamesOpen || mapsOpen || metOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null || editing;
+            boolean ov = introShown || gamesOpen || mapsOpen || metOpen || rdOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null || editing;
             if (notesOpen) { swipeOk = !noteEditing; swipeClose = true; }
             else { swipeOk = !ov && !onB && x > dp(32) && (!onWeb || x < W * .4f); swipeClose = false; }
             if (onB) zoneStart = false;
         } else if (a == MotionEvent.ACTION_MOVE && zoneStart && !barsShown && !editing && !notesOpen) {
             float up = nsy - y;
             Tab ct = cur();
-            boolean free = !gamesOpen && !mapsOpen && !metOpen && !introShown && switcher.getVisibility() != View.VISIBLE && library.getVisibility() != View.VISIBLE && customView == null;
+            boolean free = !gamesOpen && !mapsOpen && !metOpen && !rdOpen && !introShown && switcher.getVisibility() != View.VISIBLE && library.getVisibility() != View.VISIBLE && customView == null;
             if (free && ct != null && !ct.url.isEmpty() && up > dp(48) && Math.abs(x - nsx) < up * .8f) {
                 zoneStart = false; softTick(); showBars();
             }
@@ -554,6 +556,8 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (introShown) { finishIntro(); return; }
+        if (closeFind()) return;
+        if (rdOpen) { rdWv.evaluateJavascript("(window.stormBack?window.stormBack():0)", v -> { if (!"1".equals(v)) closeReader(); }); return; }
         if (metOpen) { closeMet(); return; }
         if (mapsOpen) { mapsWv.evaluateJavascript("(window.stormBack?window.stormBack():0)", v -> { if (!"1".equals(v)) closeMaps(); }); return; }
         if (gamesOpen) { gamesWv.evaluateJavascript("(window.stormBack?window.stormBack():0)", v -> { if (!"1".equals(v)) closeGames(); }); return; }
@@ -849,6 +853,20 @@ public class MainActivity extends Activity {
             mtB.setOnClickListener(v -> openMet()); press(mtB);
             col.addView(mtB, top(14)); if (anim) slide(mtB, idx++);
         }
+        final String clip = priv ? null : clipUrl();
+        if (clip != null) {
+            LinearLayout clB = new LinearLayout(this); clB.setGravity(Gravity.CENTER_VERTICAL); clB.setBackground(box(cf, fg));
+            LinearLayout clT = new LinearLayout(this); clT.setOrientation(LinearLayout.VERTICAL); clT.setPadding(dp(14), dp(10), dp(8), dp(10));
+            clT.addView(L("Copied link \u00B7 tap to open", 10, fg));
+            String hst = Uri.parse(clip).getHost(); clT.addView(D(hst == null ? clip : hst.replaceFirst("^www\\.", ""), 22, fg), top(4));
+            clB.addView(clT, new LinearLayout.LayoutParams(0, -2, 1f));
+            clB.addView(vline(fg), new LinearLayout.LayoutParams(LW, dp(64)));
+            FrameLayout clG = new FrameLayout(this); clG.setBackgroundColor(acc);
+            TextView clGt = D("Go", 20, on(acc)); clGt.setGravity(Gravity.CENTER); clG.addView(clGt, new FrameLayout.LayoutParams(-1, -1));
+            clB.addView(clG, new LinearLayout.LayoutParams(dp(72), dp(64)));
+            clB.setOnClickListener(v -> { sp.edit().putString("clip_seen", clip).apply(); load(clip); }); press(clB);
+            col.addView(clB, top(14)); if (anim) slide(clB, idx++);
+        }
         {
             LinearLayout awB = new LinearLayout(this); awB.setGravity(Gravity.CENTER_VERTICAL); awB.setBackground(box(cf, fg));
             LinearLayout awT = new LinearLayout(this); awT.setOrientation(LinearLayout.VERTICAL); awT.setPadding(dp(14), dp(10), dp(8), dp(10));
@@ -976,6 +994,7 @@ public class MainActivity extends Activity {
 
     void closeTab(int i) {
         Tab t = tabs.remove(i);
+        if (!t.priv && t.url != null && t.url.startsWith("http")) { closedUrls.remove(t.url); closedUrls.push(t.url); while (closedUrls.size() > 10) closedUrls.removeLast(); }
         if (t.web != null) { ViewGroup p = (ViewGroup) t.web.getParent(); if (p != null) p.removeView(t.web); t.web.destroy(); }
         if (tabs.isEmpty()) { cur = -1; newTab(null, false); }
         else { if (i < cur) cur--; if (cur >= tabs.size()) cur = tabs.size() - 1; ensureVisibleCur(); }
@@ -1238,14 +1257,21 @@ public class MainActivity extends Activity {
             Intent s = new Intent(Intent.ACTION_SEND); s.setType("text/plain"); s.putExtra(Intent.EXTRA_TEXT, t.url);
             startActivity(Intent.createChooser(s, "Share"));
         });
-        addRow(p, false, 15, "Desktop site", t.desktop ? "On" : "Off", v -> {
+        addRow(p, false, 15, "Reader mode", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openReader(), 300); });
+        addRow(p, false, 16, "Find in page", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openFind(), 300); });
+        addRow(p, false, 17, "Save as PDF", null, v -> { hideOverlay(library); hnd.postDelayed(() -> printPage(), 300); });
+        addRow(p, false, 18, "Reopen closed tab", closedUrls.isEmpty() ? null : String.valueOf(closedUrls.size()), v -> {
+            if (closedUrls.isEmpty()) { toast("No closed tabs"); return; }
+            hideOverlay(library); newTab(closedUrls.pop(), false);
+        });
+        addRow(p, false, 19, "Desktop site", t.desktop ? "On" : "Off", v -> {
             t.desktop = !t.desktop;
             if (t.web != null) { t.web.getSettings().setUserAgentString(t.desktop ? DESKTOP_UA : chromeUA()); if (!t.url.isEmpty()) t.web.reload(); }
             buildMenu();
         });
-        addRow(p, false, 16, "Ad block", blockAds ? "On" : "Off", v -> { blockAds = !blockAds; sp.edit().putBoolean("ads", blockAds).apply(); applyAdsAll(); buildMenu(); });
-        addRow(p, false, 17, "Settings", null, v -> buildSettings());
-        addRow(p, true, 18, "Clear data", null, v -> {
+        addRow(p, false, 20, "Ad block", blockAds ? "On" : "Off", v -> { blockAds = !blockAds; sp.edit().putBoolean("ads", blockAds).apply(); applyAdsAll(); buildMenu(); });
+        addRow(p, false, 21, "Settings", null, v -> buildSettings());
+        addRow(p, true, 22, "Clear data", null, v -> {
             CookieManager.getInstance().removeAllCookies(null); WebStorage.getInstance().deleteAllData();
             for (Tab x : tabs) if (x.web != null) x.web.clearCache(true);
             sp.edit().remove("hist").apply(); toast("Cleared");
@@ -2149,6 +2175,148 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ================= Reader mode, find in page, print, reopen closed tab =================
+    FrameLayout rdLayer; WebView rdWv; boolean rdOpen; String rdJson, readerJs;
+    LinearLayout findBar; EditText findEt; TextView findCount;
+    final java.util.ArrayDeque<String> closedUrls = new java.util.ArrayDeque<>();
+
+    class RdBridge {
+        @JavascriptInterface public void act(final String json) {
+            runOnUiThread(() -> {
+                try {
+                    JSONObject o = new JSONObject(json); String a = o.optString("a");
+                    if ("ready".equals(a)) pushReader();
+                    else if ("close".equals(a)) closeReader();
+                    else if ("event".equals(a)) { if ("save".equals(o.optString("name"))) ach("reader_save", 1); }
+                    else if ("open".equals(a)) {
+                        final String u = o.optString("url");
+                        if (u.startsWith("http")) { closeReader(); hnd.postDelayed(() -> newTab(u, false), 350); }
+                    }
+                } catch (Exception e) { }
+            });
+        }
+    }
+
+    String readerScript() {
+        try {
+            if (readerJs == null) {
+                java.io.InputStream in = getAssets().open("reader/extract.js"); java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] b = new byte[4096]; int n; while ((n = in.read(b)) > 0) bo.write(b, 0, n); in.close(); readerJs = bo.toString("UTF-8");
+            }
+            return readerJs;
+        } catch (Exception e) { return "''"; }
+    }
+
+    void openReader() {
+        endEdit();
+        Tab t = cur();
+        if (t != null && t.web != null && t.url != null && t.url.startsWith("http")) {
+            t.web.evaluateJavascript(readerScript(), v -> {
+                rdJson = null;
+                try { Object r = new JSONTokener(v).nextValue(); if (r instanceof String && !((String) r).isEmpty()) rdJson = (String) r; } catch (Exception e) { }
+                if (rdJson == null) toast("No article found here. Showing your saved list.", 2600); else ach("reader", 1);
+                showReader();
+            });
+        } else { rdJson = null; showReader(); }
+    }
+
+    void showReader() {
+        if (rdLayer == null) {
+            rdLayer = new FrameLayout(this);
+            rdWv = new WebView(this);
+            WebSettings ws = rdWv.getSettings();
+            ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true);
+            rdWv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            rdWv.addJavascriptInterface(new RdBridge(), "StormReaderUI");
+            rdWv.setWebViewClient(new WebViewClient());
+            rdLayer.addView(rdWv, new FrameLayout.LayoutParams(-1, -1));
+            wrapper.addView(rdLayer, new FrameLayout.LayoutParams(-1, -1));
+        }
+        rdLayer.setBackgroundColor(PAPER); rdWv.setBackgroundColor(PAPER);
+        rdLayer.setPadding(0, topInset, 0, botInset);
+        rdWv.loadUrl("file:///android_asset/reader/index.html?oled=" + (oled ? 1 : 0) + "&acc=" + Uri.encode(String.format("#%06X", accentColor() & 0xFFFFFF)));
+        rdOpen = true; showOverlay(rdLayer); confirmH();
+    }
+
+    void pushReader() {
+        if (rdWv == null) return;
+        String js = rdJson == null ? "null" : rdJson.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+        rdWv.evaluateJavascript("window.readerData&&window.readerData(" + js + ")", null);
+    }
+
+    void closeReader() {
+        if (!rdOpen) return;
+        rdOpen = false; hideOverlay(rdLayer);
+        if (rdWv != null) rdWv.evaluateJavascript("window.speechSynthesis&&window.speechSynthesis.cancel()", null);
+        if (rdWv != null) rdWv.loadUrl("about:blank");
+    }
+
+    void openFind() {
+        final Tab t = cur();
+        if (t == null || t.web == null || t.url == null || t.url.isEmpty()) { toast("Open a page first"); return; }
+        if (findBar == null) {
+            findBar = new LinearLayout(this); findBar.setOrientation(LinearLayout.HORIZONTAL); findBar.setGravity(Gravity.CENTER_VERTICAL);
+            findBar.setBackground(box(PAPER, INK)); findBar.setPadding(dp(10), dp(4), dp(4), dp(4));
+            findEt = new EditText(this); findEt.setSingleLine(true); findEt.setHint("Find in page"); findEt.setTextColor(INK); findEt.setHintTextColor(0x88111111);
+            findEt.setBackground(null); findEt.setImeOptions(EditorInfo.IME_ACTION_SEARCH); findEt.setTextSize(17);
+            findCount = L("", 12, INK); findCount.setPadding(dp(6), 0, dp(6), 0);
+            TextView prev = D("\u25B2", 18, INK), next = D("\u25BC", 18, INK), x = D("\u2715", 18, INK);
+            for (TextView b : new TextView[]{prev, next, x}) b.setPadding(dp(12), dp(10), dp(12), dp(10));
+            findBar.addView(findEt, new LinearLayout.LayoutParams(0, -2, 1f)); findBar.addView(findCount); findBar.addView(prev); findBar.addView(next); findBar.addView(x);
+            findEt.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void afterTextChanged(Editable s) {
+                    Tab c = cur(); if (c == null || c.web == null) return;
+                    if (s.length() == 0) { c.web.clearMatches(); findCount.setText(""); } else c.web.findAllAsync(s.toString());
+                }
+            });
+            findEt.setOnEditorActionListener((v, id, ev) -> { Tab c = cur(); if (c != null && c.web != null) c.web.findNext(true); return true; });
+            prev.setOnClickListener(v -> { Tab c = cur(); if (c != null && c.web != null) c.web.findNext(false); });
+            next.setOnClickListener(v -> { Tab c = cur(); if (c != null && c.web != null) c.web.findNext(true); });
+            x.setOnClickListener(v -> closeFind());
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2); lp.gravity = Gravity.TOP; lp.topMargin = topInset + dp(8); lp.leftMargin = dp(8); lp.rightMargin = dp(8);
+            wrapper.addView(findBar, lp);
+        }
+        findBar.setVisibility(View.VISIBLE); findBar.bringToFront(); findEt.setText(""); findCount.setText("");
+        t.web.setFindListener((n, total, done) -> findCount.setText(total == 0 ? "0" : (n + 1) + "/" + total));
+        findEt.requestFocus();
+        InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.showSoftInput(findEt, 0);
+    }
+
+    boolean closeFind() {
+        if (findBar == null || findBar.getVisibility() != View.VISIBLE) return false;
+        findBar.setVisibility(View.GONE);
+        Tab c = cur(); if (c != null && c.web != null) c.web.clearMatches();
+        InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(findEt.getWindowToken(), 0);
+        return true;
+    }
+
+    void printPage() {
+        Tab t = cur();
+        if (t == null || t.web == null || t.url == null || t.url.isEmpty()) { toast("Open a page first"); return; }
+        try {
+            android.print.PrintManager pm = (android.print.PrintManager) getSystemService(Context.PRINT_SERVICE);
+            String n = t.title == null || t.title.isEmpty() ? "Storm page" : t.title;
+            pm.print(n, t.web.createPrintDocumentAdapter(n), new android.print.PrintAttributes.Builder().build());
+        } catch (Exception e) { toast("Could not print this page"); }
+    }
+
+    String clipUrl() {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null || cm.getPrimaryClip().getItemCount() == 0) return null;
+            CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            if (c == null) return null;
+            String s = c.toString().trim();
+            if (s.length() > 600 || !s.matches("(?i)^https?://\\S+$")) return null;
+            if (s.equals(sp.getString("clip_seen", ""))) return null;
+            return s;
+        } catch (Exception e) { return null; }
+    }
+
     // ================= MET: Google Meet shortcut + call recorder =================
     FrameLayout metLayer; WebView metWv; boolean metOpen;
     MeetStore meetStore; String meetJs;
@@ -2477,6 +2645,8 @@ public class MainActivity extends Activity {
         {"maps_route", "GPS", "Navigator", "Get directions: open Maps, search for a place and tap it.", "1", "maps"},
         {"met", "MET", "On the call", "Open MET from Home or the menu.", "1", "met"},
         {"met_rec", "REC", "On the record", "Join a Google Meet call with recording on and leave it.", "1", "met"},
+        {"reader", "READ", "Bookworm", "Open Reader mode on an article from the menu.", "1", "reader"},
+        {"reader_save", "KEEP", "Read it later", "Save an article in Reader so you can read it offline.", "1", "reader"},
         {"maps_nav", "ROAD", "Road tripper", "Open Maps, pick a place and tap Start for turn-by-turn directions.", "1", "maps"},
         {"game_score", "WIN", "High scorer", "Do well in a game: Snake 5, a 128 tile in 2048, 3 pipes in Flap, finish Memory, or draw Tic-Tac-Toe.", "1", "games"},
         {"private", "HIDE", "Incognito", "Open a private tab: MENU \u2192 Private tab.", "1", "private"},
@@ -2589,6 +2759,7 @@ public class MainActivity extends Activity {
             else if (act.equals("games")) openGames();
             else if (act.equals("maps")) openMaps();
             else if (act.equals("met")) openMet();
+            else if (act.equals("reader")) openReader();
             else if (act.equals("update")) checkUpdate(true);
             else if (act.equals("tour")) showIntro(false);
         }, 380);
@@ -2666,6 +2837,7 @@ public class MainActivity extends Activity {
 
     // what changed, newest first: version, glyph, title, body
     static final String[][] CHANGES = {
+        {"3.21", "HANDY", "Small things,\nbig help.", "Reader mode with read-aloud and offline saving. Find in page, save as PDF, reopen closed tabs, and an Open copied link shortcut on Home."},
         {"3.20", "MET", "Google Meet,\nrecorded.", "New MET section: start or join a Google Meet call without leaving Storm, and every call is recorded on your device. Find, play and share recordings in MET."},
         {"3.18", "MORE MAPS", "Maps, now\nsmarter.", "Satellite, terrain and dark map styles. Heading-up navigation, multiple stops, avoid tolls or highways, speed limit signs, place details, a parked-car marker, recent places and sharing."},
         {"3.17", "MAPS", "Maps and\nnavigation.", "Search places, get drive, bike or walk routes and follow turn-by-turn directions with voice. Open Maps from Home or the menu."},

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Storm Reader</title>
+<style>
+:root{--paper:#F0EEE9;--ink:#111;--acc:#FF5500;--lw:2px;--fs:19px}
+body.dark{--paper:#000;--ink:#E8E8E8}
+body.sepia{--paper:#F4ECD8;--ink:#3B2F1E}
+body.white{--paper:#fff;--ink:#1C1C1E}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:'Bahnschrift','Roboto Condensed','sans-serif-condensed','Arial Narrow',sans-serif}
+#bar{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:var(--lw) solid var(--ink);padding:8px 10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.b{border:var(--lw) solid var(--ink);background:var(--paper);color:var(--ink);padding:8px 11px;font:inherit;font-weight:800;font-size:13px;text-transform:uppercase;cursor:pointer;letter-spacing:.03em}
+.b.on,.b:active{background:var(--ink);color:var(--paper)}
+.b.acc{background:var(--acc);color:#111;border-color:var(--ink)}
+#scroll{height:calc(100% - 0px);overflow:auto}
+#doc{max-width:680px;margin:0 auto;padding:18px 18px 90px}
+.site{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;opacity:.65}
+h1{font-size:34px;line-height:1.05;margin:6px 0 4px;font-weight:900;text-transform:uppercase;letter-spacing:-.01em;font-stretch:condensed}
+.by{opacity:.7;font-size:13px;margin-bottom:14px}
+.art{font-size:var(--fs);line-height:1.62}
+.art.serif{font-family:Georgia,'Times New Roman',serif}
+.art.sans{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+.art p{margin:0 0 1em}
+.art h2,.art h3,.art h4{margin:1.3em 0 .4em;line-height:1.15;font-weight:900}
+.art h2{font-size:1.4em}.art h3{font-size:1.2em}.art h4{font-size:1.05em}
+.art blockquote{margin:1em 0;padding:.2em 0 .2em 1em;border-left:4px solid var(--acc);opacity:.9}
+.art pre{overflow:auto;padding:12px;border:var(--lw) solid var(--ink);font-size:.8em;line-height:1.4;white-space:pre-wrap}
+.art ul{margin:0 0 1em;padding-left:1.3em}
+.art img{max-width:100%;height:auto;display:block;margin:1em auto}
+.art .cur{background:rgba(255,85,0,.22);outline:6px solid rgba(255,85,0,.22)}
+.empty{padding:40px 8px;opacity:.7;line-height:1.5}
+.item{border:var(--lw) solid var(--ink);padding:12px 14px;margin:10px 0;cursor:pointer}
+.item b{font-size:20px;display:block;line-height:1.1;text-transform:uppercase;font-stretch:condensed}
+.item span{font-size:12px;opacity:.7}
+.item .x{float:right;font-weight:900;padding:0 4px;margin:-4px -6px 0 8px}
+</style>
+</head>
+<body>
+<div id="bar">
+  <button class="b" id="done">Done</button>
+  <button class="b on" id="tA">Article</button>
+  <button class="b" id="tS">Saved</button>
+  <span style="flex:1"></span>
+  <button class="b" id="fm">A−</button><button class="b" id="fp">A+</button>
+  <button class="b" id="ff">Serif</button>
+  <button class="b" id="th">Paper</button>
+  <button class="b" id="sv">Save</button>
+  <button class="b acc" id="ls">Listen</button>
+</div>
+<div id="scroll"><div id="doc"></div></div>
+<script>
+(function () {
+  'use strict';
+  const Q = new URLSearchParams(location.search), $ = s => document.querySelector(s);
+  document.documentElement.style.setProperty('--acc', Q.get('acc') || '#FF5500');
+  const ls = { get: (k, d) => { try { const v = localStorage.getItem('rd_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('rd_' + k, JSON.stringify(v)); } catch (e) { } } };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function host(o) {
+    try {
+      if (window.StormReaderUI) window.StormReaderUI.act(JSON.stringify(o));
+      else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.StormReaderUI) window.webkit.messageHandlers.StormReaderUI.postMessage(o);
+      else parent.postMessage({ stormReader: o }, '*');
+    } catch (e) { }
+  }
+  let size = ls.get('size', 19), font = ls.get('font', 'serif'), theme = ls.get('theme', Q.get('oled') === '1' ? 'dark' : 'paper'), view = 'article', art = null, idx = [], speaking = false, qi = 0;
+  const THEMES = ['paper', 'sepia', 'white', 'dark'];
+  const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return 'a' + (h >>> 0).toString(36); };
+  const saved = () => ls.get('saved', []);
+  function apply() {
+    document.body.className = theme === 'paper' ? '' : theme;
+    document.documentElement.style.setProperty('--fs', size + 'px');
+    $('#ff').textContent = font === 'serif' ? 'Serif' : 'Sans'; $('#th').textContent = theme[0].toUpperCase() + theme.slice(1);
+    $('#tA').classList.toggle('on', view === 'article'); $('#tS').classList.toggle('on', view === 'saved'); $('#tS').textContent = 'Saved (' + saved().length + ')';
+    const isSaved = art && saved().some(a => a.id === art.id);
+    $('#sv').textContent = isSaved ? 'Saved ✓' : 'Save'; $('#sv').style.display = view === 'article' && art ? '' : 'none';
+    $('#ls').style.display = view === 'article' && art && window.speechSynthesis ? '' : 'none';
+    ['#fm', '#fp', '#ff'].forEach(s => { $(s).style.display = view === 'article' ? '' : 'none'; });
+  }
+  function render() {
+    stop(); const doc = $('#doc'); apply();
+    if (view === 'saved') {
+      const l = saved();
+      doc.innerHTML = '<div class="site">Reading list · works offline</div><h1>Saved</h1>' + (l.length ? l.map(a => '<div class="item" data-id="' + a.id + '"><span class="x" data-del="' + a.id + '">✕</span><b>' + esc(a.title) + '</b><span>' + esc(a.site) + ' · ' + new Date(a.ts).toLocaleDateString() + '</span></div>').join('') : '<div class="empty">Nothing saved yet. Open an article, tap Reader, then Save to read it later without internet.</div>');
+      return;
+    }
+    if (!art) { doc.innerHTML = '<div class="empty"><b>No readable article on this page.</b><br>Reader works on news stories, blog posts and other text articles. Open Saved to read what you kept earlier.</div>'; return; }
+    let h = '<div class="site">' + esc(art.site) + '</div><h1>' + esc(art.title) + '</h1>' + (art.by ? '<div class="by">By ' + esc(art.by) + '</div>' : '') + '<div class="art ' + font + '" id="art">';
+    let list = false; idx = [];
+    art.blocks.forEach((b, i) => {
+      if (b.t === 'li') { if (!list) { h += '<ul>'; list = true; } h += '<li data-i="' + i + '">' + esc(b.x) + '</li>'; return; }
+      if (list) { h += '</ul>'; list = false; }
+      if (b.t === 'img') h += '<img loading="lazy" src="' + esc(b.x) + '" alt="">';
+      else if (b.t === 'pre') h += '<pre>' + esc(b.x) + '</pre>';
+      else h += '<' + b.t + ' data-i="' + i + '">' + esc(b.x) + '</' + b.t + '>';
+      if (b.t !== 'pre') idx.push(i);
+    });
+    if (list) h += '</ul>';
+    art.blocks.forEach((b, i) => { if (b.t === 'li') idx.push(i); }); idx.sort((a, b) => a - b);
+    doc.innerHTML = h + '</div><p style="margin-top:28px"><button class="b" id="orig">Open original page</button></p>';
+    $('#scroll').scrollTop = 0;
+  }
+  window.readerData = function (a) {
+    try { art = a && a.blocks ? a : null; if (art) art.id = hash(art.url); } catch (e) { art = null; }
+    view = art ? 'article' : (saved().length ? 'saved' : 'article'); render();
+  };
+  window.addEventListener('message', e => { if (e.data && e.data.readerData !== undefined) window.readerData(e.data.readerData); });
+  // listen (read aloud)
+  function stop() { speaking = false; try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { } document.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); const b = $('#ls'); if (b) b.textContent = 'Listen'; }
+  function say(k) {
+    if (!speaking || k >= idx.length) { stop(); return; }
+    const i = idx[k], b = art.blocks[i], el = document.querySelector('[data-i="' + i + '"]');
+    document.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); if (el) { el.classList.add('cur'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    const u = new SpeechSynthesisUtterance(b.x); u.onend = () => { qi = k + 1; say(qi); }; u.onerror = () => { if (speaking) { qi = k + 1; say(qi); } };
+    window.speechSynthesis.speak(u);
+  }
+  $('#ls').onclick = () => { if (speaking) { stop(); return; } speaking = true; $('#ls').textContent = 'Stop'; qi = 0; try { window.speechSynthesis.cancel(); } catch (e) { } say(0); };
+  $('#fm').onclick = () => { size = Math.max(14, size - 2); ls.set('size', size); apply(); };
+  $('#fp').onclick = () => { size = Math.min(32, size + 2); ls.set('size', size); apply(); };
+  $('#ff').onclick = () => { font = font === 'serif' ? 'sans' : 'serif'; ls.set('font', font); render(); };
+  $('#th').onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; ls.set('theme', theme); apply(); };
+  $('#sv').onclick = () => {
+    if (!art) return; let l = saved();
+    if (l.some(a => a.id === art.id)) l = l.filter(a => a.id !== art.id); else l.unshift({ id: art.id, title: art.title, site: art.site, url: art.url, by: art.by, ts: Date.now(), blocks: art.blocks.filter(b => b.t !== 'img') });
+    const added = !saved().some(a => a.id === art.id) || false; ls.set('saved', l.slice(0, 60)); if (l.some(a => a.id === art.id)) host({ a: 'event', name: 'save' }); apply();
+  };
+  $('#tA').onclick = () => { view = 'article'; render(); };
+  $('#tS').onclick = () => { view = 'saved'; render(); };
+  $('#doc').addEventListener('click', e => {
+    const d = e.target.closest('[data-del]'), it = e.target.closest('.item');
+    if (d) { ls.set('saved', saved().filter(a => a.id !== d.dataset.del)); render(); return; }
+    if (it) { const a = saved().find(x => x.id === it.dataset.id); if (a) { art = a; view = 'article'; render(); } return; }
+    if (e.target.id === 'orig' && art) host({ a: 'open', url: art.url });
+  });
+  $('#done').onclick = () => { stop(); host({ a: 'close' }); };
+  window.stormBack = function () { if (view === 'saved' && art) { view = 'article'; render(); return 1; } return 0; };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { stop(); host({ a: 'close' }); } });
+  window.addEventListener('pagehide', stop);
+  apply(); host({ a: 'ready' });
+})();
+</script>
+</body>
+</html>

@@ -186,6 +186,8 @@ ipcMain.handle('meet:del', (e, id) => {
   try { fs.unlinkSync(path.join(meetDir(), m.file)); } catch (x) { } mSave(a.filter(x => x.id !== id)); return true;
 });
 ipcMain.handle('meet:show', (e, id) => { const m = mIndex().find(x => x.id === id); if (m) shell.showItemInFolder(path.join(meetDir(), m.file)); return true; });
+ipcMain.handle('reader:js', () => { try { return fs.readFileSync(path.join(__dirname, 'lib', 'reader-extract.js'), 'utf8'); } catch (e) { return "''"; } });
+ipcMain.handle('clip:url', () => { try { const s = clipboard.readText().trim(); return s.length < 600 && /^https?:\/\/\S+$/i.test(s) ? s : ''; } catch (e) { return ''; } });
 ipcMain.on('adblock:enabled', e => { e.returnValue = adsOn(); });
 ipcMain.on('adblock:js', e => { e.returnValue = ads.JS; });
 ipcMain.on('theme:set', (e, t) => {

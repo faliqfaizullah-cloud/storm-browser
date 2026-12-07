@@ -21,6 +21,8 @@ targets:
         type: folder
       - path: Meet
         type: folder
+      - path: Reader
+        type: folder
     info:
       path: Info.plist
       properties:

@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('storm', {
   updateInstall: url => ipcRenderer.invoke('update:install', url),
   clearData: () => ipcRenderer.invoke('clear-data'),
   openExternal: url => ipcRenderer.invoke('open-external', url),
+  readerJs: () => ipcRenderer.invoke('reader:js'),
+  clipUrl: () => ipcRenderer.invoke('clip:url'),
   meetList: () => ipcRenderer.invoke('meet:list'),
   meetSet: o => ipcRenderer.invoke('meet:set', o),
   meetDel: id => ipcRenderer.invoke('meet:del', id),

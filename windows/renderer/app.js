@@ -101,8 +101,34 @@ function select(i) {
   if (t.url && !t.wv) ensureWv(t, t.url);
   showCurrent();
 }
+const closedTabs = [];
+let readerJs = null, readerPending = null;
+async function refreshClip() { try { const u = await window.storm.clipUrl(); S.clip = u && u !== S.clipSeen ? u : ''; } catch (e) { S.clip = ''; } }
+async function openReader() {
+  closeSheet(); const t = T(); readerPending = null;
+  let url = ''; try { url = t && t.wv ? t.wv.getURL() : ''; } catch (e) { }
+  if (t && t.wv && /^https?:/i.test(url)) {
+    try {
+      if (readerJs == null) readerJs = await window.storm.readerJs();
+      const r = await t.wv.executeJavaScript(readerJs);
+      if (r) { readerPending = r; ach('reader'); } else toast('No article found here. Showing your saved list.');
+    } catch (e) { toast('Reader could not read this page'); }
+  }
+  $('#readerframe').src = 'reader/index.html?oled=' + (S.settings.oled ? 1 : 0) + '&acc=' + encodeURIComponent(getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#FF5500');
+  $('#reader').classList.add('on');
+}
+function closeReader() { $('#reader').classList.remove('on'); $('#readerframe').src = 'about:blank'; }
+function readerAct(o) {
+  const f = $('#readerframe');
+  if (o.a === 'ready') { let d = null; try { d = readerPending ? JSON.parse(readerPending) : null; } catch (e) { } if (f.contentWindow) f.contentWindow.postMessage({ readerData: d }, '*'); }
+  else if (o.a === 'close') closeReader();
+  else if (o.a === 'event' && o.name === 'save') ach('reader_save');
+  else if (o.a === 'open' && /^https?:/i.test(o.url)) { closeReader(); newTab(o.url, false); }
+}
+function printPage() { const t = T(); try { if (t && t.wv) t.wv.print(); else toast('Open a page first'); } catch (e) { toast('Could not print this page'); } }
 function closeTab(i) {
   const t = tabs[i]; if (!t) return;
+  try { const u = t.wv ? t.wv.getURL() : ''; if (!t.priv && /^https?:/i.test(u)) { closedTabs.push(u); if (closedTabs.length > 10) closedTabs.shift(); } } catch (e) { }
   if (t.wv) t.wv.remove();
   tabs.splice(i, 1);
   if (!tabs.length) { newTab(null, false); return; }
@@ -278,6 +304,7 @@ function homeHTML(priv) {
       <div class="blockcell" data-act="games"><div class="l"><div class="L">Mini games · offline</div><div class="D">Play now</div></div><div class="g D" style="font-size:22px">Play</div></div>
       <div class="blockcell" data-act="maps"><div class="l"><div class="L">Maps · routes & voice navigation</div><div class="D">Go places</div></div><div class="g D" style="font-size:22px">Map</div></div>
       <div class="blockcell" data-act="met"><div class="l"><div class="L">MET · Google Meet, recorded</div><div class="D">Meet now</div></div><div class="g D" style="font-size:22px">MET</div></div>
+      ${S.clip ? `<div class="blockcell" data-act="openclip"><div class="l"><div class="L">Copied link · click to open</div><div class="D">${esc((S.clip.match(/^https?:\/\/(?:www\.)?([^\/?#]+)/i) || [0, S.clip])[1])}</div></div><div class="g D" style="font-size:22px">Go</div></div>` : ''}
       <div class="blockcell" data-act="awards"><div class="l"><div class="L">Achievements · easy to earn</div><div class="D">Awards</div></div><div class="g D" style="font-size:22px">${achDoneCount()}/${ACH.length}</div></div>
       <div class="blockcell" data-act="ai"><div class="l"><div class="L">AI assistant · ${esc(AIS[S.aiSel || 0][0])}</div><div class="D">Ask anything</div></div><div class="g D" style="background:${acc};color:#111">AI</div></div>
     </div>
@@ -302,9 +329,9 @@ function renderMenu() {
   openSheet('menu', `<h2 class="D stitle">Menu</h2><div class="panel">
     ${row(1, 'New tab', '', 'newtab')}${row(2, 'Private tab', '', 'newprivate')}${row(3, 'Notes', '', 'notes')}
     ${row(4, 'AI assistant', '', 'ai')}${row(5, 'Minimize tab', 'Ctrl+M', 'minimize')}${row(6, 'Games', 'Offline', 'games')}${row(7, 'Maps', 'Navigate', 'maps')}${row(8, 'MET', 'Meet', 'met')}${row(9, 'Awards', achDoneCount() + '/' + ACH.length, 'awards')}${row(10, 'Bookmarks', '', 'bookmarks')}${row(11, 'History', '', 'history')}
-    ${row(12, 'Add bookmark', '', 'bookmark')}${row(13, 'Find in page', '', 'find')}
-    ${row(14, 'Full screen', 'F11', 'fullscreen')}${row(15, 'Ad block', S.settings.ads ? 'On' : 'Off', 'toggleads2')}
-    ${row(16, 'Settings', '', 'settings')}${row(17, 'Check for updates', 'v' + appVersion, 'update')}${row(18, 'Clear data', '', 'cleardata')}
+    ${row(12, 'Add bookmark', '', 'bookmark')}${row(13, 'Find in page', '', 'find')}${row(14, 'Reader mode', 'Ctrl+Shift+R', 'reader')}${row(15, 'Save as PDF', 'Ctrl+P', 'print')}${row(16, 'Reopen closed tab', 'Ctrl+Shift+T', 'reopen')}
+    ${row(17, 'Full screen', 'F11', 'fullscreen')}${row(18, 'Ad block', S.settings.ads ? 'On' : 'Off', 'toggleads2')}
+    ${row(19, 'Settings', '', 'settings')}${row(20, 'Check for updates', 'v' + appVersion, 'update')}${row(21, 'Clear data', '', 'cleardata')}
   </div>`);
 }
 function renderBookmarks() {
@@ -556,6 +583,7 @@ let introIdx = 0, introTimer = null, introTyper = null, introFirst = false, intr
 
 // what changed, newest first: version, glyph, title, body
 const CHANGES = [
+  ['3.21', 'HANDY', 'Small things,\nbig help.', 'Reader mode with read-aloud and offline saving. Save as PDF, reopen closed tabs, and an Open copied link shortcut on Home.'],
   ['3.20', 'MET', 'Google Meet,\nrecorded.', 'New MET section: start or join a Google Meet call without leaving Storm, and every call is recorded on your device. Find, play and share recordings in MET.'],
   ['3.18', 'MORE MAPS', 'Maps, now\nsmarter.', 'Satellite, terrain and dark map styles. Heading-up navigation, multiple stops, avoid tolls or highways, speed limit signs, place details, a parked-car marker, recent places and sharing.'],
   ['3.17', 'MAPS', 'Maps and\nnavigation.', 'Search places, get drive, bike or walk routes and follow turn-by-turn directions with voice. Open Maps from Home or the menu.'],
@@ -677,7 +705,8 @@ window.storm.on('meet:changed', () => { ach('met_rec'); if ($('#met').classList.
 function closeGames() { $('#games').classList.remove('on'); $('#gframe').src = 'about:blank'; }
 window.addEventListener('message', e => {
   const d = e.data; if (!d) return;
-  if (d.stormMet) metAct(d.stormMet);
+  if (d.stormReader) readerAct(d.stormReader);
+  else if (d.stormMet) metAct(d.stormMet);
   else if (d.stormMaps === 'close') closeMaps();
   else if (d.stormMaps === 'open') { closeMaps(); if (/^https?:/i.test(d.url)) newTab(d.url, false); else window.storm.openExternal(d.url); }
   else if (d.stormMaps === 'share') { try { navigator.clipboard.writeText(d.text); toast('Link copied to clipboard'); } catch (e) { toast('Could not copy the link'); } }
@@ -701,6 +730,8 @@ const ACH = [
   ['maps', 'MAP', 'Wayfinder', 'Open Maps from Home or the menu. That\'s all.', 1, 'maps'],
   ['met', 'MET', 'On the call', 'Open MET from Home or the menu.', 1, 'met'],
   ['met_rec', 'REC', 'On the record', 'Join a Google Meet call with recording on and leave it.', 1, 'met'],
+  ['reader', 'READ', 'Bookworm', 'Open Reader mode on an article from the menu.', 1, 'reader'],
+  ['reader_save', 'KEEP', 'Read it later', 'Save an article in Reader so you can read it offline.', 1, 'reader'],
   ['maps_route', 'GPS', 'Navigator', 'Get directions: open Maps, search for a place and click it.', 1, 'maps'],
   ['maps_nav', 'ROAD', 'Road tripper', 'Open Maps, pick a place and click Start for turn-by-turn directions.', 1, 'maps'],
   ['game_score', 'WIN', 'High scorer', 'Do well in a game: Snake 5, a 128 tile in 2048, 3 pipes in Flap, finish Memory, or draw Tic-Tac-Toe.', 1, 'games'],
@@ -764,6 +795,8 @@ function achAction(act) {
   else if (act === 'games') openGames();
   else if (act === 'maps') openMaps();
   else if (act === 'met') openMet();
+  else if (act === 'reader') openReader();
+  else if (act === 'openclip') { const u = S.clip; S.clipSeen = u; S.clip = ''; if (u) go(u); }
   else if (act === 'update') checkUpdate(true);
   else if (act === 'tour') showIntro(false);
 }
@@ -844,6 +877,9 @@ const ACT = {
   pic: async (a, e) => { e.stopPropagation(); const i = +a.dataset.i; const u = await pickImage('sc' + i, 900); if (u) { S.pics = S.pics || {}; S.pics[i] = u; save('pics'); ach('shortcut_pic'); toast('Picture updated'); refreshHome(); } },
   google: () => load(T(), 'https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fwww.google.com%2F&hl=en'),
   find: () => { closeSheet(); openFind(); },
+  reader: () => openReader(),
+  print: () => { closeSheet(); printPage(); },
+  reopen: () => { closeSheet(); const u = closedTabs.pop(); if (u) newTab(u, false); else toast('No closed tabs'); },
   findnext: () => doFind(true), findprev: () => doFind(false), findclose: closeFind,
   // notes
   'note-new': () => openEditor(null),
@@ -941,7 +977,7 @@ function command(c) {
   else if (c === 'ai') renderAI();
   else if (c === 'fullscreen') storm.fullscreen();
   else if (c === 'zoomin') zoom(.1); else if (c === 'zoomout') zoom(-.1); else if (c === 'zoom0') zoom(0);
-  else if (c === 'esc') { if ($('#met').classList.contains('on')) { closeMet(); return; } if ($('#maps').classList.contains('on')) { closeMaps(); return; } if ($('#games').classList.contains('on')) { closeGames(); return; } closeSheet(); if ($('#notes').classList.contains('on')) closeNotes(); closeFind(); }
+  else if (c === 'esc') { if ($('#reader').classList.contains('on')) { closeReader(); return; } if ($('#met').classList.contains('on')) { closeMet(); return; } if ($('#maps').classList.contains('on')) { closeMaps(); return; } if ($('#games').classList.contains('on')) { closeGames(); return; } closeSheet(); if ($('#notes').classList.contains('on')) closeNotes(); closeFind(); }
 }
 document.addEventListener('keydown', e => {
   if ($('#intro')) {
@@ -950,8 +986,8 @@ document.addEventListener('keydown', e => {
   }
   const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(); let cmd = null;
   if (c && (k === '+' || k === '=')) cmd = 'zoomin'; else if (c && k === '-') cmd = 'zoomout'; else if (c && k === '0') cmd = 'zoom0';
-  else if (c && !e.shiftKey) cmd = { t: 'new', w: 'close', l: 'focus', r: 'reload', d: 'bookmark', f: 'find', tab: 'next', j: 'notes', m: 'minimize' }[k];
-  else if (c && e.shiftKey) cmd = { n: 'private', a: 'ai', tab: 'prev' }[k];
+  else if (c && !e.shiftKey) cmd = { p: 'print', t: 'new', w: 'close', l: 'focus', r: 'reload', d: 'bookmark', f: 'find', tab: 'next', j: 'notes', m: 'minimize' }[k];
+  else if (c && e.shiftKey) cmd = { n: 'private', a: 'ai', tab: 'prev', t: 'reopen', r: 'reader' }[k];
   else if (k === 'f5') cmd = 'reload'; else if (k === 'f11') cmd = 'fullscreen'; else if (k === 'escape') cmd = 'esc';
   else if (e.altKey && k === 'arrowleft') cmd = 'goback'; else if (e.altKey && k === 'arrowright') cmd = 'gofwd';
   if (cmd === 'goback') goBack(); else if (cmd === 'gofwd') goFwd(); else if (cmd) { e.preventDefault(); command(cmd); }
@@ -967,12 +1003,13 @@ document.addEventListener('keydown', e => {
   $('#addr').addEventListener('blur', () => { clearTimeout(hideT); hideT = setTimeout(hide, 700); });
 })();
 
+window.addEventListener('focus', refreshClip);
 // ---------- init ----------
 (async function init() {
   const st = await storm.state(); paths = await storm.paths(); appVersion = paths.version;
   S = Object.assign({ ach: {}, bookmarks: [], history: [], notes: [], pics: {}, bgimg: '', tabsSaved: [], aiSel: 0, aiModels: {}, walls: [], wallSel: -1 }, st);
   S.settings = Object.assign({ theme: null, ads: true, oled: false, acc: 0, se: 0, proxy: '', autoupd: true, wallDim: 35, wallBlur: 0, wallShuffle: false }, st.settings || {});
-  blockedCount = st.blockedTotal || 0;
+  blockedCount = st.blockedTotal || 0; await refreshClip();
   if (S.settings.theme == null) S.settings.theme = S.settings.oled ? 1 : 0;
   S.settings.oled = S.settings.theme === 1;
   applyTheme();

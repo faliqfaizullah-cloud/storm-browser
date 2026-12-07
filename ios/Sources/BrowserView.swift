@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 enum ActiveSheet: String, Identifiable {
-    case menu, tabs, bookmarks, history, notes, settings, games, maps, met
+    case menu, tabs, bookmarks, history, notes, settings, games, maps, met, reader
     var id: String { rawValue }
 }
 

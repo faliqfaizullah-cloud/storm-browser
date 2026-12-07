@@ -35,6 +35,7 @@ final class TabState: NSObject, ObservableObject, Identifiable, WKNavigationDele
         w.navigationDelegate = self
         w.uiDelegate = self
         w.allowsBackForwardNavigationGestures = true
+        w.isFindInteractionEnabled = true
         w.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
         obs = [
             w.observe(\.url, options: [.new]) { [weak self] wv, _ in
@@ -100,7 +101,12 @@ final class TabState: NSObject, ObservableObject, Identifiable, WKNavigationDele
             decisionHandler(.cancel, preferences)
             return
         }
-        if navigationAction.request.url?.host == "meet.google.com" { preferences.preferredContentMode = .desktop }
+        if navigationAction.request.url?.host == "meet.google.com" {
+            preferences.preferredContentMode = .desktop
+            webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        } else if navigationAction.targetFrame?.isMainFrame == true {
+            webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        }
         decisionHandler(.allow, preferences)
     }
 
@@ -116,6 +122,7 @@ final class TabState: NSObject, ObservableObject, Identifiable, WKNavigationDele
 final class Browser: ObservableObject {
     @Published var tabs: [TabState] = []
     @Published var cur = 0
+    @Published var closed: [String] = []
 
     var tab: TabState { tabs[min(max(cur, 0), tabs.count - 1)] }
 
@@ -135,8 +142,14 @@ final class Browser: ObservableObject {
     func close(_ i: Int) {
         guard tabs.indices.contains(i) else { return }
         tabs[i].web?.stopLoading()
+        if !tabs[i].priv, tabs[i].url.hasPrefix("http") { closed.removeAll { $0 == tabs[i].url }; closed.append(tabs[i].url); if closed.count > 10 { closed.removeFirst() } }
         tabs.remove(at: i)
         if tabs.isEmpty { newTab() } else { cur = min(cur, tabs.count - 1) }
+    }
+
+    func reopen() {
+        guard let u = closed.popLast() else { return }
+        newTab(url: u)
     }
 
     func applyAds() {
