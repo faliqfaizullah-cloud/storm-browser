@@ -2214,7 +2214,7 @@ public class MainActivity extends Activity {
             t.web.evaluateJavascript(readerScript(), v -> {
                 rdJson = null;
                 try { Object r = new JSONTokener(v).nextValue(); if (r instanceof String && !((String) r).isEmpty()) rdJson = (String) r; } catch (Exception e) { }
-                if (rdJson == null) toast("No article found here. Showing your saved list.", 2600); else ach("reader", 1);
+                if (rdJson == null) toast("No article found here. Showing your saved list."); else ach("reader", 1);
                 showReader();
             });
         } else { rdJson = null; showReader(); }
