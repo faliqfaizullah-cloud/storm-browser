@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
         {"Brave", "https://search.brave.com"}, {"Reddit", "https://www.reddit.com"}};
 
     static class Tab {
-        boolean min; float bx = -1, by; int wi = -1; ScriptHandler adHandle; WebView web; String title = "New tab", url = ""; boolean priv, desktop; Bitmap thumb;
+        boolean min; float bx = -1, by; int wi = -1; ScriptHandler adHandle; WebView web; String title = "New tab", url = ""; boolean priv, desktop; Bitmap thumb; String mp; long mpAt;
     }
 
     static final String MEDIA_JS = "(function(){if(window.__stormMedia)return;window.__stormMedia=1;"
@@ -428,6 +428,7 @@ public class MainActivity extends Activity {
             if (mapsLayer != null) mapsLayer.setPadding(0, topInset, 0, botInset);
             if (metLayer != null) metLayer.setPadding(0, topInset, 0, botInset);
             if (rdLayer != null) rdLayer.setPadding(0, topInset, 0, botInset);
+            if (muLayer != null) muLayer.setPadding(0, topInset, 0, botInset);
             if ("ai".equals(libMode)) library.setPadding(0, 0, 0, botInset);
             if (editing && imeUp && !ime) endEdit();
             imeUp = ime;
@@ -494,6 +495,7 @@ public class MainActivity extends Activity {
         if (mapsWv != null) mapsWv.destroy();
         if (metWv != null) metWv.destroy();
         if (rdWv != null) rdWv.destroy();
+        if (muWv != null) muWv.destroy();
         if (meetStore != null) meetStore.closeAll();
         stopService(new Intent(this, MeetService.class));
         stopLoc(); stopService(new Intent(this, NavService.class)); if (tts != null) tts.shutdown();
@@ -511,20 +513,20 @@ public class MainActivity extends Activity {
             if (barsShown && !editing) scheduleHide();
             if (!onB && barsShown && autoHide && !editing && !notesOpen) {
                 Tab ct0 = cur();
-                boolean ov0 = introShown || gamesOpen || mapsOpen || metOpen || rdOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null;
+                boolean ov0 = introShown || gamesOpen || mapsOpen || metOpen || rdOpen || muOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null;
                 if (ct0 != null && !ct0.url.isEmpty() && !ov0) { int[] dl = new int[2]; dock.getLocationOnScreen(dl); if (y < dl[1]) hideBars(); }
             }
             nsx = x; nsy = y; nst = e.getEventTime(); swiping = false;
             zoneStart = y > getResources().getDisplayMetrics().heightPixels * .62f;
             Tab t = cur(); boolean onWeb = t != null && !t.url.isEmpty();
-            boolean ov = introShown || gamesOpen || mapsOpen || metOpen || rdOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null || editing;
+            boolean ov = introShown || gamesOpen || mapsOpen || metOpen || rdOpen || muOpen || switcher.getVisibility() == View.VISIBLE || library.getVisibility() == View.VISIBLE || customView != null || editing;
             if (notesOpen) { swipeOk = !noteEditing; swipeClose = true; }
             else { swipeOk = !ov && !onB && x > dp(32) && (!onWeb || x < W * .4f); swipeClose = false; }
             if (onB) zoneStart = false;
         } else if (a == MotionEvent.ACTION_MOVE && zoneStart && !barsShown && !editing && !notesOpen) {
             float up = nsy - y;
             Tab ct = cur();
-            boolean free = !gamesOpen && !mapsOpen && !metOpen && !rdOpen && !introShown && switcher.getVisibility() != View.VISIBLE && library.getVisibility() != View.VISIBLE && customView == null;
+            boolean free = !gamesOpen && !mapsOpen && !metOpen && !rdOpen && !muOpen && !introShown && switcher.getVisibility() != View.VISIBLE && library.getVisibility() != View.VISIBLE && customView == null;
             if (free && ct != null && !ct.url.isEmpty() && up > dp(48) && Math.abs(x - nsx) < up * .8f) {
                 zoneStart = false; softTick(); showBars();
             }
@@ -556,6 +558,7 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (introShown) { finishIntro(); return; }
+        if (muOpen) { muWv.evaluateJavascript("(window.stormBack?window.stormBack():0)", v -> { if (!"1".equals(v)) closeMusic(); }); return; }
         if (closeFind()) return;
         if (rdOpen) { rdWv.evaluateJavascript("(window.stormBack?window.stormBack():0)", v -> { if (!"1".equals(v)) closeReader(); }); return; }
         if (metOpen) { closeMet(); return; }
@@ -852,6 +855,19 @@ public class MainActivity extends Activity {
             mtB.addView(mtG, new LinearLayout.LayoutParams(dp(72), dp(64)));
             mtB.setOnClickListener(v -> openMet()); press(mtB);
             col.addView(mtB, top(14)); if (anim) slide(mtB, idx++);
+        }
+        {
+            LinearLayout muB = new LinearLayout(this); muB.setGravity(Gravity.CENTER_VERTICAL); muB.setBackground(box(cf, fg));
+            LinearLayout muT = new LinearLayout(this); muT.setOrientation(LinearLayout.VERTICAL); muT.setPadding(dp(14), dp(10), dp(8), dp(10));
+            muT.addView(L("Music \u00B7 your songs & web players", 10, fg));
+            muT.addView(D("Spin it", 26, fg), top(4));
+            muB.addView(muT, new LinearLayout.LayoutParams(0, -2, 1f));
+            muB.addView(vline(fg), new LinearLayout.LayoutParams(LW, dp(64)));
+            FrameLayout muG = new FrameLayout(this); muG.setBackgroundColor(acc);
+            TextView muGt = D("Play", 20, on(acc)); muGt.setGravity(Gravity.CENTER); muG.addView(muGt, new FrameLayout.LayoutParams(-1, -1));
+            muB.addView(muG, new LinearLayout.LayoutParams(dp(72), dp(64)));
+            muB.setOnClickListener(v -> openMusic()); press(muB);
+            col.addView(muB, top(14)); if (anim) slide(muB, idx++);
         }
         final String clip = priv ? null : clipUrl();
         if (clip != null) {
@@ -1245,33 +1261,34 @@ public class MainActivity extends Activity {
         addRow(p, false, 7, "Games", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openGames(), 300); });
         addRow(p, false, 8, "Maps", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openMaps(), 300); });
         addRow(p, false, 9, "MET", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openMet(), 300); });
-        addRow(p, false, 10, "Awards", achDoneCount() + "/" + ACH.length, v -> buildAchievements());
-        addRow(p, false, 11, "Bookmarks", null, v -> { buildLibrary(false); });
-        addRow(p, false, 12, "History", null, v -> { buildLibrary(true); });
-        addRow(p, false, 13, "Add bookmark", null, v -> {
+        addRow(p, false, 10, "Music", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openMusic(), 300); });
+        addRow(p, false, 11, "Awards", achDoneCount() + "/" + ACH.length, v -> buildAchievements());
+        addRow(p, false, 12, "Bookmarks", null, v -> { buildLibrary(false); });
+        addRow(p, false, 13, "History", null, v -> { buildLibrary(true); });
+        addRow(p, false, 14, "Add bookmark", null, v -> {
             if (t.url.isEmpty() || t.priv) { toast("Open a normal page first"); return; }
             ArrayList<String[]> l = read("bm"); l.add(0, new String[]{t.title, t.url}); write("bm", l); toast("Bookmarked"); ach("bookmark", 1);
         });
-        addRow(p, false, 14, "Share page", null, v -> {
+        addRow(p, false, 15, "Share page", null, v -> {
             if (t.url.isEmpty()) { toast("Open a page first"); return; }
             Intent s = new Intent(Intent.ACTION_SEND); s.setType("text/plain"); s.putExtra(Intent.EXTRA_TEXT, t.url);
             startActivity(Intent.createChooser(s, "Share"));
         });
-        addRow(p, false, 15, "Reader mode", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openReader(), 300); });
-        addRow(p, false, 16, "Find in page", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openFind(), 300); });
-        addRow(p, false, 17, "Save as PDF", null, v -> { hideOverlay(library); hnd.postDelayed(() -> printPage(), 300); });
-        addRow(p, false, 18, "Reopen closed tab", closedUrls.isEmpty() ? null : String.valueOf(closedUrls.size()), v -> {
+        addRow(p, false, 16, "Reader mode", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openReader(), 300); });
+        addRow(p, false, 17, "Find in page", null, v -> { hideOverlay(library); hnd.postDelayed(() -> openFind(), 300); });
+        addRow(p, false, 18, "Save as PDF", null, v -> { hideOverlay(library); hnd.postDelayed(() -> printPage(), 300); });
+        addRow(p, false, 19, "Reopen closed tab", closedUrls.isEmpty() ? null : String.valueOf(closedUrls.size()), v -> {
             if (closedUrls.isEmpty()) { toast("No closed tabs"); return; }
             hideOverlay(library); newTab(closedUrls.pop(), false);
         });
-        addRow(p, false, 19, "Desktop site", t.desktop ? "On" : "Off", v -> {
+        addRow(p, false, 20, "Desktop site", t.desktop ? "On" : "Off", v -> {
             t.desktop = !t.desktop;
             if (t.web != null) { t.web.getSettings().setUserAgentString(t.desktop ? DESKTOP_UA : chromeUA()); if (!t.url.isEmpty()) t.web.reload(); }
             buildMenu();
         });
-        addRow(p, false, 20, "Ad block", blockAds ? "On" : "Off", v -> { blockAds = !blockAds; sp.edit().putBoolean("ads", blockAds).apply(); applyAdsAll(); buildMenu(); });
-        addRow(p, false, 21, "Settings", null, v -> buildSettings());
-        addRow(p, true, 22, "Clear data", null, v -> {
+        addRow(p, false, 21, "Ad block", blockAds ? "On" : "Off", v -> { blockAds = !blockAds; sp.edit().putBoolean("ads", blockAds).apply(); applyAdsAll(); buildMenu(); });
+        addRow(p, false, 22, "Settings", null, v -> buildSettings());
+        addRow(p, true, 23, "Clear data", null, v -> {
             CookieManager.getInstance().removeAllCookies(null); WebStorage.getInstance().deleteAllData();
             for (Tab x : tabs) if (x.web != null) x.web.clearCache(true);
             sp.edit().remove("hist").apply(); toast("Cleared");
@@ -2317,6 +2334,200 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return null; }
     }
 
+    // ================= MUSIC: library player + web media control =================
+    FrameLayout muLayer; WebView muWv; boolean muOpen, libLoaded, libLoading;
+    volatile java.util.HashMap<Long, MusicService.Tr> libMap = new java.util.HashMap<>();
+    ArrayList<MusicService.Tr> lib = new ArrayList<>();
+    String webMusicJs;
+
+    class MuBridge {
+        @JavascriptInterface public void act(final String json) { runOnUiThread(() -> muAct(json)); }
+    }
+
+    String assetText(String path) {
+        try {
+            java.io.InputStream in = getAssets().open(path); java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) bo.write(b, 0, n); in.close(); return bo.toString("UTF-8");
+        } catch (Exception e) { return null; }
+    }
+
+    boolean musicPerm() {
+        String p = Build.VERSION.SDK_INT >= 33 ? android.Manifest.permission.READ_MEDIA_AUDIO : android.Manifest.permission.READ_EXTERNAL_STORAGE;
+        return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    void openMusic() {
+        endEdit();
+        if (muLayer == null) {
+            muLayer = new FrameLayout(this);
+            muWv = new WebView(this);
+            WebSettings ws = muWv.getSettings();
+            ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true);
+            muWv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            muWv.addJavascriptInterface(new MuBridge(), "StormMusicUI");
+            muWv.setWebViewClient(new WebViewClient());
+            muLayer.addView(muWv, new FrameLayout.LayoutParams(-1, -1));
+            wrapper.addView(muLayer, new FrameLayout.LayoutParams(-1, -1));
+        }
+        int bg = oled ? 0xFF000000 : 0xFFFFFFFF;
+        muLayer.setBackgroundColor(bg); muWv.setBackgroundColor(bg);
+        muLayer.setPadding(0, topInset, 0, botInset);
+        muWv.loadUrl("file:///android_asset/music/index.html?oled=" + (oled ? 1 : 0));
+        muOpen = true; showOverlay(muLayer); confirmH(); ach("music", 1);
+    }
+
+    void closeMusic() {
+        if (!muOpen) return;
+        muOpen = false; hideOverlay(muLayer);
+        if (muWv != null) muWv.loadUrl("about:blank");
+    }
+
+    void muSend(String type, String js) {
+        if (muWv == null || !muOpen) return;
+        String s = js.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+        muWv.evaluateJavascript("window.musicRecv&&window.musicRecv('" + type + "'," + s + ")", null);
+    }
+
+    void muAct(String json) {
+        try {
+            JSONObject o = new JSONObject(json); String a = o.optString("a");
+            switch (a) {
+                case "lib": pushLib(); break;
+                case "perm": requestPermissions(new String[]{Build.VERSION.SDK_INT >= 33 ? android.Manifest.permission.READ_MEDIA_AUDIO : android.Manifest.permission.READ_EXTERNAL_STORAGE}, 34); break;
+                case "art": muArt(o.optJSONArray("ids")); break;
+                case "play": muPlay(o.optJSONArray("ids")); break;
+                case "toggle": case "next": case "prev": MusicService.cmd(a, 0); break;
+                case "seek": MusicService.cmd("seek", o.optLong("ms")); break;
+                case "poll":
+                    if ("web".equals(o.optString("src"))) pushWeb(); else muSend("state", MusicService.state().toString());
+                    break;
+                case "wcmd": {
+                    int ti = o.optInt("tab", -1);
+                    if (ti >= 0 && ti < tabs.size() && tabs.get(ti).web != null) {
+                        String v = o.has("v") ? String.valueOf(o.optDouble("v")) : "null";
+                        tabs.get(ti).web.evaluateJavascript("window.__stormWeb&&window.__stormWeb.cmd(" + JSONObject.quote(o.optString("c")) + "," + v + ")", null);
+                        ach("music_web", 1);
+                    }
+                    break;
+                }
+                case "open": {
+                    final String u = o.optString("url");
+                    if (u.startsWith("https://")) { closeMusic(); hnd.postDelayed(() -> newTab(u, false), 350); }
+                    break;
+                }
+                case "close": closeMusic(); break;
+            }
+        } catch (Exception e) { }
+    }
+
+    void pushLib() {
+        if (!musicPerm()) { muSend("lib", "{\"perm\":false,\"tracks\":[]}"); return; }
+        if (libLoaded) { sendLib(); return; }
+        if (libLoading) return;
+        libLoading = true;
+        new Thread(() -> {
+            final ArrayList<MusicService.Tr> out = scanLib();
+            runOnUiThread(() -> {
+                lib = out; java.util.HashMap<Long, MusicService.Tr> m = new java.util.HashMap<>();
+                for (MusicService.Tr t : out) m.put(t.id, t);
+                libMap = m; libLoaded = true; libLoading = false; sendLib();
+            });
+        }).start();
+    }
+
+    void sendLib() {
+        try {
+            JSONArray arr = new JSONArray();
+            for (MusicService.Tr t : lib) {
+                JSONArray r = new JSONArray();
+                r.put(t.id).put(t.title).put(t.artist).put(t.album).put(t.albumId).put(t.dur).put(t.genre).put(t.added);
+                arr.put(r);
+            }
+            JSONObject d = new JSONObject(); d.put("perm", true); d.put("tracks", arr);
+            muSend("lib", d.toString());
+        } catch (Exception e) { }
+    }
+
+    static String unk(String s) { return s == null || s.equals("<unknown>") ? "" : s; }
+
+    ArrayList<MusicService.Tr> scanLib() {
+        ArrayList<MusicService.Tr> out = new ArrayList<>();
+        android.database.Cursor c = null;
+        try {
+            ArrayList<String> cols = new ArrayList<>(java.util.Arrays.asList(
+                android.provider.MediaStore.Audio.Media._ID, android.provider.MediaStore.Audio.Media.TITLE, android.provider.MediaStore.Audio.Media.ARTIST,
+                android.provider.MediaStore.Audio.Media.ALBUM, android.provider.MediaStore.Audio.Media.ALBUM_ID, android.provider.MediaStore.Audio.Media.DURATION,
+                android.provider.MediaStore.Audio.Media.DATE_ADDED));
+            if (Build.VERSION.SDK_INT >= 30) cols.add(android.provider.MediaStore.Audio.Media.GENRE);
+            c = getContentResolver().query(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cols.toArray(new String[0]),
+                android.provider.MediaStore.Audio.Media.IS_MUSIC + " != 0 AND " + android.provider.MediaStore.Audio.Media.DURATION + " > 30000", null,
+                android.provider.MediaStore.Audio.Media.DATE_ADDED + " DESC");
+            while (c != null && c.moveToNext()) {
+                MusicService.Tr t = new MusicService.Tr();
+                t.id = c.getLong(0); t.title = unk(c.getString(1)); if (t.title.isEmpty()) t.title = "Unknown";
+                t.artist = unk(c.getString(2)); t.album = unk(c.getString(3)); t.albumId = c.getLong(4); t.dur = c.getLong(5); t.added = c.getLong(6);
+                if (cols.size() > 7) t.genre = unk(c.getString(7));
+                out.add(t);
+            }
+        } catch (Exception e) { } finally { if (c != null) c.close(); }
+        return out;
+    }
+
+    void muArt(final JSONArray ids) {
+        if (ids == null) return;
+        new Thread(() -> {
+            JSONObject m = new JSONObject();
+            try {
+                for (int i = 0; i < ids.length(); i++) {
+                    long id = ids.getLong(i); MusicService.Tr t = libMap.get(id);
+                    Bitmap b = t == null ? null : MusicService.art(this, id, t.albumId, 240);
+                    if (b != null) {
+                        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 78, bo);
+                        m.put(String.valueOf(id), "data:image/jpeg;base64," + android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP));
+                    } else m.put(String.valueOf(id), "");
+                }
+            } catch (Exception e) { }
+            final String js = m.toString();
+            runOnUiThread(() -> muSend("art", js));
+        }).start();
+    }
+
+    void muPlay(JSONArray ids) {
+        if (ids == null) return;
+        ArrayList<MusicService.Tr> q = new ArrayList<>();
+        for (int i = 0; i < ids.length(); i++) { MusicService.Tr t = libMap.get(ids.optLong(i)); if (t != null) q.add(t); }
+        if (q.isEmpty()) return;
+        MusicService.pendingQueue = q;
+        Intent in = new Intent(this, MusicService.class).setAction("play");
+        try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(in); else startService(in); } catch (Exception e) { toast("Could not start the music player"); }
+        ach("music_play", 1);
+    }
+
+    void pushWeb() {
+        JSONArray arr = new JSONArray(); long now = System.currentTimeMillis();
+        for (int i = 0; i < tabs.size(); i++) {
+            Tab t = tabs.get(i);
+            if (t.mp == null || now - t.mpAt > 6000) continue;
+            try { JSONObject j = new JSONObject(t.mp); j.put("tab", i); arr.put(j); } catch (Exception e) { }
+        }
+        muSend("web", arr.toString());
+    }
+
+    void setupWebMusic(final WebView w) {
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+                WebViewCompat.addWebMessageListener(w, "StormWeb", new HashSet<>(Collections.singletonList("*")), (view, message, origin, isMain, reply) -> {
+                    if (!isMain) return;
+                    String d = message.getData();
+                    for (Tab t : tabs) if (t.web == view) { t.mp = d == null || "null".equals(d) ? null : d; t.mpAt = System.currentTimeMillis(); break; }
+                });
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                if (webMusicJs == null) webMusicJs = assetText("music/web.js");
+                if (webMusicJs != null) WebViewCompat.addDocumentStartJavaScript(w, webMusicJs, new HashSet<>(Collections.singletonList("*")));
+            }
+        } catch (Throwable e) { }
+    }
+
     // ================= MET: Google Meet shortcut + call recorder =================
     FrameLayout metLayer; WebView metWv; boolean metOpen;
     MeetStore meetStore; String meetJs;
@@ -2582,6 +2793,7 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int rc, String[] perms, int[] res) {
         super.onRequestPermissionsResult(rc, perms, res);
+        if (rc == 34) { libLoaded = false; libLoading = false; if (muOpen) pushLib(); }
         if (rc == 33) {
             PermissionRequest p = pendingPerm; String[] pr = pendingRes; pendingPerm = null;
             if (p != null) {
@@ -2647,6 +2859,9 @@ public class MainActivity extends Activity {
         {"met_rec", "REC", "On the record", "Join a Google Meet call with recording on and leave it.", "1", "met"},
         {"reader", "READ", "Bookworm", "Open Reader mode on an article from the menu.", "1", "reader"},
         {"reader_save", "KEEP", "Read it later", "Save an article in Reader so you can read it offline.", "1", "reader"},
+        {"music", "SPIN", "Spin it", "Open Music from Home or the menu.", "1", "music"},
+        {"music_play", "PLAY", "Now playing", "Play a song from your own library in Music.", "1", "music"},
+        {"music_web", "WEB", "Remote control", "Control a YouTube or music-site tab from Music.", "1", "music"},
         {"maps_nav", "ROAD", "Road tripper", "Open Maps, pick a place and tap Start for turn-by-turn directions.", "1", "maps"},
         {"game_score", "WIN", "High scorer", "Do well in a game: Snake 5, a 128 tile in 2048, 3 pipes in Flap, finish Memory, or draw Tic-Tac-Toe.", "1", "games"},
         {"private", "HIDE", "Incognito", "Open a private tab: MENU \u2192 Private tab.", "1", "private"},
@@ -2760,6 +2975,7 @@ public class MainActivity extends Activity {
             else if (act.equals("maps")) openMaps();
             else if (act.equals("met")) openMet();
             else if (act.equals("reader")) openReader();
+            else if (act.equals("music")) openMusic();
             else if (act.equals("update")) checkUpdate(true);
             else if (act.equals("tour")) showIntro(false);
         }, 380);
@@ -2837,6 +3053,7 @@ public class MainActivity extends Activity {
 
     // what changed, newest first: version, glyph, title, body
     static final String[][] CHANGES = {
+        {"3.22", "MUSIC", "Spin your\nmusic.", "A new Music player: it finds the songs on your phone by itself, plays them in the background, and shake or spin your phone to shuffle. It can also control YouTube and other music sites in your tabs."},
         {"3.21", "HANDY", "Small things,\nbig help.", "Reader mode with read-aloud and offline saving. Find in page, save as PDF, reopen closed tabs, and an Open copied link shortcut on Home."},
         {"3.20", "MET", "Google Meet,\nrecorded.", "New MET section: start or join a Google Meet call without leaving Storm, and every call is recorded on your device. Find, play and share recordings in MET."},
         {"3.18", "MORE MAPS", "Maps, now\nsmarter.", "Satellite, terrain and dark map styles. Heading-up navigation, multiple stops, avoid tolls or highways, speed limit signs, place details, a parked-car marker, recent places and sharing."},
@@ -3602,6 +3819,7 @@ public class MainActivity extends Activity {
         w.addJavascriptInterface(new MediaBridge(), "StormMedia");
         applyAds(t, w);
         setupMeet(w);
+        setupWebMusic(w);
         if (Build.VERSION.SDK_INT >= 29 && oled && sp.getBoolean("darkpages", true)) s.setForceDark(WebSettings.FORCE_DARK_ON);
         w.setOnTouchListener((v, e) -> {
             int a = e.getActionMasked();

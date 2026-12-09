@@ -99,6 +99,10 @@ struct SheetView: View {
         case .notes: NotesView(b: b, sheet: $sheet)
         case .settings: SettingsView()
         case .games: GamesWeb(onClose: { sheet = nil }, theme: store.theme, accent: gamesAccent())
+        case .music: MusicWeb(onClose: { sheet = nil },
+                              onOpen: { u in sheet = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { b.newTab(url: u) } },
+                              tabs: { b.tabs },
+                              theme: store.theme)
         case .reader: ReaderWeb(onClose: { sheet = nil },
                                 onOpen: { u in sheet = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { b.newTab(url: u) } },
                                 theme: store.theme, accent: gamesAccent())
@@ -165,13 +169,14 @@ struct MenuView: View {
                         Row(p: p, n: 11, name: "Games", state: "Offline") { kind = .games }
                         Row(p: p, n: 12, name: "Maps", state: "Navigate") { kind = .maps }
                         Row(p: p, n: 13, name: "MET", state: "Meet") { kind = .met }
-                        Row(p: p, n: 14, name: "Add bookmark") {
+                        Row(p: p, n: 14, name: "Music", state: "Spin it") { kind = .music }
+                        Row(p: p, n: 15, name: "Add bookmark") {
                             let t = b.tab
                             if !t.showHome && !t.priv { store.addBookmark(title: t.title, url: t.url); UINotificationFeedbackGenerator().notificationOccurred(.success) }
                         }
-                        Row(p: p, n: 15, name: "Ad block", state: store.ads ? "On" : "Off") { store.ads.toggle(); b.applyAds() }
-                        Row(p: p, n: 16, name: "Settings") { kind = .settings }
-                        Row(p: p, n: 17, name: "Clear data", last: true) {
+                        Row(p: p, n: 16, name: "Ad block", state: store.ads ? "On" : "Off") { store.ads.toggle(); b.applyAds() }
+                        Row(p: p, n: 17, name: "Settings") { kind = .settings }
+                        Row(p: p, n: 18, name: "Clear data", last: true) {
                             WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: Date(timeIntervalSince1970: 0)) { }
                             store.history = []
                             UINotificationFeedbackGenerator().notificationOccurred(.success)

@@ -14,6 +14,8 @@ final class TabState: NSObject, ObservableObject, Identifiable, WKNavigationDele
     @Published var showHome = true
 
     var web: WKWebView?
+    var mp: String?
+    var mpAt = Date.distantPast
     weak var browser: Browser?
     private var obs: [NSKeyValueObservation] = []
 
@@ -30,6 +32,8 @@ final class TabState: NSObject, ObservableObject, Identifiable, WKNavigationDele
         cfg.mediaTypesRequiringUserActionForPlayback = []
         AdBlock.attach(to: cfg.userContentController)
         cfg.userContentController.add(MeetStore.shared, name: "StormMeet")
+        cfg.userContentController.add(WeakMsg(self), name: "StormWeb")
+        if let mw = MusicStore.webScript() { cfg.userContentController.addUserScript(mw) }
         if let ms = MeetStore.script() { cfg.userContentController.addUserScript(ms) }
         let w = WKWebView(frame: .zero, configuration: cfg)
         w.navigationDelegate = self

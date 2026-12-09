@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 enum ActiveSheet: String, Identifiable {
-    case menu, tabs, bookmarks, history, notes, settings, games, maps, met, reader
+    case menu, tabs, bookmarks, history, notes, settings, games, maps, met, reader, music
     var id: String { rawValue }
 }
 
@@ -235,6 +235,7 @@ struct HomeView: View {
                 Group {
                     cell(p, "Maps · routes & voice navigation", "Go places", "Map") { sheet = .maps }
                     cell(p, "MET · Google Meet, recorded", "Meet now", "MET") { sheet = .met }
+                    cell(p, "Music · your songs & web players", "Spin it", "Play") { sheet = .music }
                 }
                 LText(s: "No trackers · No clutter", size: 10, color: p.ink.opacity(0.6))
                     .frame(maxWidth: .infinity)

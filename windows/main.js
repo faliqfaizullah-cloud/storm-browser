@@ -188,6 +188,73 @@ ipcMain.handle('meet:del', (e, id) => {
 ipcMain.handle('meet:show', (e, id) => { const m = mIndex().find(x => x.id === id); if (m) shell.showItemInFolder(path.join(meetDir(), m.file)); return true; });
 ipcMain.handle('reader:js', () => { try { return fs.readFileSync(path.join(__dirname, 'lib', 'reader-extract.js'), 'utf8'); } catch (e) { return "''"; } });
 ipcMain.handle('clip:url', () => { try { const s = clipboard.readText().trim(); return s.length < 600 && /^https?:\/\/\S+$/i.test(s) ? s : ''; } catch (e) { return ''; } });
+// ---------- MUSIC: scan the music folder and read song tags ----------
+const AUDIO_EXT = new Set(['.mp3', '.m4a', '.flac', '.ogg', '.opus', '.wav', '.aac', '.wma']);
+let mm = null; try { mm = require('music-metadata'); } catch (e) { mm = null; }
+let musicFiles = [];
+const musicCfgPath = () => path.join(app.getPath('userData'), 'music.json');
+const musicCachePath = () => path.join(app.getPath('userData'), 'music-cache.json');
+function musicCfg() { try { return JSON.parse(fs.readFileSync(musicCfgPath(), 'utf8')); } catch (e) { return {}; } }
+function walkMusic(dir, out, depth) {
+  if (depth > 6 || out.length > 20000) return;
+  let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+  for (const e of ents) {
+    if (e.name.startsWith('.')) continue;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walkMusic(p, out, depth + 1); else if (AUDIO_EXT.has(path.extname(e.name).toLowerCase())) out.push(p);
+  }
+}
+async function scanMusic() {
+  const c = musicCfg(), dirs = c.folders && c.folders.length ? c.folders : [app.getPath('music')], files = [];
+  dirs.forEach(d => walkMusic(d, files, 0));
+  let old = {}; try { old = JSON.parse(fs.readFileSync(musicCachePath(), 'utf8')); } catch (e) { }
+  const cache = {}, out = new Array(files.length); let i = 0;
+  const work = async () => {
+    while (i < files.length) {
+      const k = i++, f = files[k]; let st; try { st = fs.statSync(f); } catch (e) { continue; }
+      const key = f + '|' + st.mtimeMs; let m = old[key];
+      if (!m) {
+        m = { title: path.basename(f, path.extname(f)), artist: '', album: path.basename(path.dirname(f)), genre: '', dur: 0 };
+        if (mm) {
+          try {
+            const md = await mm.parseFile(f, { duration: true, skipCovers: true }), cm = md.common;
+            m = { title: cm.title || m.title, artist: cm.artist || '', album: cm.album || m.album, genre: (cm.genre && cm.genre[0]) || '', dur: Math.round((md.format.duration || 0) * 1000) };
+          } catch (e) { }
+        } else {
+          const mt = /^(.+?)\s+-\s+(.+)$/.exec(m.title); if (mt) { m.artist = mt[1]; m.title = mt[2]; }
+          m.genre = path.basename(path.dirname(f));
+        }
+      }
+      cache[key] = m; out[k] = { f, m, added: Math.round(st.mtimeMs / 1000) };
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, work));
+  try { fs.writeFileSync(musicCachePath(), JSON.stringify(cache)); } catch (e) { }
+  musicFiles = out.filter(Boolean);
+}
+ipcMain.handle('music:lib', async () => {
+  await scanMusic();
+  return { tracks: musicFiles.map((x, i) => [i + 1, x.m.title, x.m.artist, x.m.album, i + 1, x.m.dur, x.m.genre, x.added]), urls: musicFiles.map(x => pathToFileURL(x.f).href) };
+});
+ipcMain.handle('music:art', async (e, ids) => {
+  const out = {};
+  for (const id of ids || []) {
+    const x = musicFiles[id - 1]; out[id] = ''; if (!x || !mm) continue;
+    try {
+      const md = await mm.parseFile(x.f, { skipCovers: false, duration: false }), pic = md.common.picture && md.common.picture[0];
+      if (pic) { const img = nativeImage.createFromBuffer(Buffer.from(pic.data)); if (!img.isEmpty()) out[id] = 'data:image/jpeg;base64,' + img.resize({ width: 240 }).toJPEG(75).toString('base64'); }
+    } catch (e2) { }
+  }
+  return out;
+});
+ipcMain.handle('music:folder', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'multiSelections'] });
+  if (r.canceled || !r.filePaths.length) return false;
+  const c = musicCfg(); c.folders = Array.from(new Set((c.folders || []).concat(r.filePaths)));
+  try { fs.writeFileSync(musicCfgPath(), JSON.stringify(c)); } catch (e) { return false; }
+  return true;
+});
+ipcMain.on('music:webjs', e => { try { e.returnValue = fs.readFileSync(path.join(__dirname, 'lib', 'music-web.js'), 'utf8'); } catch (x) { e.returnValue = ''; } });
 ipcMain.on('adblock:enabled', e => { e.returnValue = adsOn(); });
 ipcMain.on('adblock:js', e => { e.returnValue = ads.JS; });
 ipcMain.on('theme:set', (e, t) => {

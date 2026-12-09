@@ -91,6 +91,7 @@ function ensureWv(t, url) {
   wv.addEventListener('did-navigate-in-page', e => { if (e.isMainFrame) { t.url = e.url; upd(); } });
   wv.addEventListener('page-title-updated', e => { t.title = e.title; renderTabs(); });
   wv.addEventListener('did-fail-load', e => { if (e.isMainFrame && e.errorCode !== -3 && e.errorCode !== 0) toast('Couldn\'t load ' + hostOf(e.validatedURL || t.url)); });
+  wv.addEventListener('ipc-message', e => { if (e.channel === 'storm-web') { const d = e.args[0]; t.mp = d === 'null' ? null : d; t.mpAt = Date.now(); } });
   wv.setAttribute('src', url);
   $('#views').appendChild(wv);
   t.wv = wv; return wv;
@@ -101,6 +102,51 @@ function select(i) {
   if (t.url && !t.wv) ensureWv(t, t.url);
   showCurrent();
 }
+const MU = { urls: [], meta: {}, q: [], i: -1, audio: new Audio(), art: {} };
+MU.audio.addEventListener('ended', () => muGo(MU.i + 1));
+function muSend(type, data) { const f = $('#musicframe'); if (f && f.contentWindow) f.contentWindow.postMessage({ musicRecv: [type, data] }, '*'); }
+function openMusic() {
+  closeSheet();
+  $('#musicframe').src = 'music/index.html?oled=' + (S.settings.oled ? 1 : 0);
+  $('#music').classList.add('on'); ach('music');
+}
+function closeMusic() { $('#music').classList.remove('on'); $('#musicframe').src = 'about:blank'; }
+function muGo(i) {
+  if (!MU.q.length) return; i = (i + MU.q.length) % MU.q.length; MU.i = i; const id = MU.q[i];
+  MU.audio.src = MU.urls[id - 1]; MU.audio.play().catch(() => { });
+  try { const t = MU.meta[id]; navigator.mediaSession.metadata = new MediaMetadata({ title: t[1], artist: t[2], album: t[3], artwork: MU.art[id] ? [{ src: MU.art[id], sizes: '240x240', type: 'image/jpeg' }] : [] }); } catch (e) { }
+}
+function muState() { const id = MU.q[MU.i]; if (!id) return {}; return { id, playing: !MU.audio.paused, pos: MU.audio.currentTime * 1000, dur: (MU.audio.duration || 0) * 1000 }; }
+function muWeb() {
+  const now = Date.now(), out = [];
+  tabs.forEach((t, i) => { if (t.mp && now - t.mpAt < 6000) { try { const j = JSON.parse(t.mp); j.tab = i; out.push(j); } catch (e) { } } });
+  return out;
+}
+async function muAct(o) {
+  switch (o.a) {
+    case 'lib': {
+      const d = await window.storm.musicLib(); MU.urls = d.urls; MU.meta = {}; d.tracks.forEach(t => { MU.meta[t[0]] = t; });
+      muSend('lib', { perm: d.tracks.length > 0, label: 'Choose music folder', tracks: d.tracks }); break;
+    }
+    case 'perm': if (await window.storm.musicFolder()) muAct({ a: 'lib' }); break;
+    case 'art': { const m = await window.storm.musicArt(o.ids); Object.assign(MU.art, m); muSend('art', m); break; }
+    case 'play': MU.q = (o.ids || []).slice(); muGo(0); ach('music_play'); break;
+    case 'toggle': if (MU.audio.paused) MU.audio.play().catch(() => { }); else MU.audio.pause(); break;
+    case 'next': muGo(MU.i + 1); break;
+    case 'prev': if (MU.audio.currentTime > 4) MU.audio.currentTime = 0; else muGo(MU.i - 1); break;
+    case 'seek': MU.audio.currentTime = (o.ms || 0) / 1000; break;
+    case 'poll': muSend(o.src === 'web' ? 'web' : 'state', o.src === 'web' ? muWeb() : muState()); break;
+    case 'wcmd': { const t = tabs[o.tab]; if (t && t.wv) { t.wv.executeJavaScript('window.__stormWeb&&window.__stormWeb.cmd(' + JSON.stringify(String(o.c)) + ',' + (o.v == null ? 'null' : Number(o.v)) + ')').catch(() => { }); ach('music_web'); } break; }
+    case 'open': if (/^https:/i.test(o.url)) { closeMusic(); newTab(o.url, false); } break;
+    case 'close': closeMusic(); break;
+  }
+}
+try {
+  navigator.mediaSession.setActionHandler('play', () => MU.audio.play());
+  navigator.mediaSession.setActionHandler('pause', () => MU.audio.pause());
+  navigator.mediaSession.setActionHandler('nexttrack', () => muGo(MU.i + 1));
+  navigator.mediaSession.setActionHandler('previoustrack', () => muGo(MU.i - 1));
+} catch (e) { }
 const closedTabs = [];
 let readerJs = null, readerPending = null;
 async function refreshClip() { try { const u = await window.storm.clipUrl(); S.clip = u && u !== S.clipSeen ? u : ''; } catch (e) { S.clip = ''; } }
@@ -305,6 +351,7 @@ function homeHTML(priv) {
       <div class="blockcell" data-act="maps"><div class="l"><div class="L">Maps · routes & voice navigation</div><div class="D">Go places</div></div><div class="g D" style="font-size:22px">Map</div></div>
       <div class="blockcell" data-act="met"><div class="l"><div class="L">MET · Google Meet, recorded</div><div class="D">Meet now</div></div><div class="g D" style="font-size:22px">MET</div></div>
       ${S.clip ? `<div class="blockcell" data-act="openclip"><div class="l"><div class="L">Copied link · click to open</div><div class="D">${esc((S.clip.match(/^https?:\/\/(?:www\.)?([^\/?#]+)/i) || [0, S.clip])[1])}</div></div><div class="g D" style="font-size:22px">Go</div></div>` : ''}
+      <div class="blockcell" data-act="music"><div class="l"><div class="L">Music · your songs & web players</div><div class="D">Spin it</div></div><div class="g D" style="font-size:22px">Play</div></div>
       <div class="blockcell" data-act="awards"><div class="l"><div class="L">Achievements · easy to earn</div><div class="D">Awards</div></div><div class="g D" style="font-size:22px">${achDoneCount()}/${ACH.length}</div></div>
       <div class="blockcell" data-act="ai"><div class="l"><div class="L">AI assistant · ${esc(AIS[S.aiSel || 0][0])}</div><div class="D">Ask anything</div></div><div class="g D" style="background:${acc};color:#111">AI</div></div>
     </div>
@@ -328,10 +375,10 @@ function renderMenu() {
   const t = T();
   openSheet('menu', `<h2 class="D stitle">Menu</h2><div class="panel">
     ${row(1, 'New tab', '', 'newtab')}${row(2, 'Private tab', '', 'newprivate')}${row(3, 'Notes', '', 'notes')}
-    ${row(4, 'AI assistant', '', 'ai')}${row(5, 'Minimize tab', 'Ctrl+M', 'minimize')}${row(6, 'Games', 'Offline', 'games')}${row(7, 'Maps', 'Navigate', 'maps')}${row(8, 'MET', 'Meet', 'met')}${row(9, 'Awards', achDoneCount() + '/' + ACH.length, 'awards')}${row(10, 'Bookmarks', '', 'bookmarks')}${row(11, 'History', '', 'history')}
-    ${row(12, 'Add bookmark', '', 'bookmark')}${row(13, 'Find in page', '', 'find')}${row(14, 'Reader mode', 'Ctrl+Shift+R', 'reader')}${row(15, 'Save as PDF', 'Ctrl+P', 'print')}${row(16, 'Reopen closed tab', 'Ctrl+Shift+T', 'reopen')}
-    ${row(17, 'Full screen', 'F11', 'fullscreen')}${row(18, 'Ad block', S.settings.ads ? 'On' : 'Off', 'toggleads2')}
-    ${row(19, 'Settings', '', 'settings')}${row(20, 'Check for updates', 'v' + appVersion, 'update')}${row(21, 'Clear data', '', 'cleardata')}
+    ${row(4, 'AI assistant', '', 'ai')}${row(5, 'Minimize tab', 'Ctrl+M', 'minimize')}${row(6, 'Games', 'Offline', 'games')}${row(7, 'Maps', 'Navigate', 'maps')}${row(8, 'MET', 'Meet', 'met')}${row(9, 'Music', 'Spin it', 'music')}${row(10, 'Awards', achDoneCount() + '/' + ACH.length, 'awards')}${row(11, 'Bookmarks', '', 'bookmarks')}${row(12, 'History', '', 'history')}
+    ${row(13, 'Add bookmark', '', 'bookmark')}${row(14, 'Find in page', '', 'find')}${row(15, 'Reader mode', 'Ctrl+Shift+R', 'reader')}${row(16, 'Save as PDF', 'Ctrl+P', 'print')}${row(17, 'Reopen closed tab', 'Ctrl+Shift+T', 'reopen')}
+    ${row(18, 'Full screen', 'F11', 'fullscreen')}${row(19, 'Ad block', S.settings.ads ? 'On' : 'Off', 'toggleads2')}
+    ${row(20, 'Settings', '', 'settings')}${row(21, 'Check for updates', 'v' + appVersion, 'update')}${row(22, 'Clear data', '', 'cleardata')}
   </div>`);
 }
 function renderBookmarks() {
@@ -583,6 +630,7 @@ let introIdx = 0, introTimer = null, introTyper = null, introFirst = false, intr
 
 // what changed, newest first: version, glyph, title, body
 const CHANGES = [
+  ['3.22', 'MUSIC', 'Spin your\nmusic.', 'A new Music player: it finds the songs in your Music folder by itself and plays them. It can also control YouTube and other music sites in your tabs.'],
   ['3.21', 'HANDY', 'Small things,\nbig help.', 'Reader mode with read-aloud and offline saving. Save as PDF, reopen closed tabs, and an Open copied link shortcut on Home.'],
   ['3.20', 'MET', 'Google Meet,\nrecorded.', 'New MET section: start or join a Google Meet call without leaving Storm, and every call is recorded on your device. Find, play and share recordings in MET.'],
   ['3.18', 'MORE MAPS', 'Maps, now\nsmarter.', 'Satellite, terrain and dark map styles. Heading-up navigation, multiple stops, avoid tolls or highways, speed limit signs, place details, a parked-car marker, recent places and sharing.'],
@@ -705,7 +753,8 @@ window.storm.on('meet:changed', () => { ach('met_rec'); if ($('#met').classList.
 function closeGames() { $('#games').classList.remove('on'); $('#gframe').src = 'about:blank'; }
 window.addEventListener('message', e => {
   const d = e.data; if (!d) return;
-  if (d.stormReader) readerAct(d.stormReader);
+  if (d.stormMusic) muAct(d.stormMusic);
+  else if (d.stormReader) readerAct(d.stormReader);
   else if (d.stormMet) metAct(d.stormMet);
   else if (d.stormMaps === 'close') closeMaps();
   else if (d.stormMaps === 'open') { closeMaps(); if (/^https?:/i.test(d.url)) newTab(d.url, false); else window.storm.openExternal(d.url); }
@@ -732,6 +781,9 @@ const ACH = [
   ['met_rec', 'REC', 'On the record', 'Join a Google Meet call with recording on and leave it.', 1, 'met'],
   ['reader', 'READ', 'Bookworm', 'Open Reader mode on an article from the menu.', 1, 'reader'],
   ['reader_save', 'KEEP', 'Read it later', 'Save an article in Reader so you can read it offline.', 1, 'reader'],
+  ['music', 'SPIN', 'Spin it', 'Open Music from Home or the menu.', 1, 'music'],
+  ['music_play', 'PLAY', 'Now playing', 'Play a song from your own library in Music.', 1, 'music'],
+  ['music_web', 'WEB', 'Remote control', 'Control a YouTube or music-site tab from Music.', 1, 'music'],
   ['maps_route', 'GPS', 'Navigator', 'Get directions: open Maps, search for a place and click it.', 1, 'maps'],
   ['maps_nav', 'ROAD', 'Road tripper', 'Open Maps, pick a place and click Start for turn-by-turn directions.', 1, 'maps'],
   ['game_score', 'WIN', 'High scorer', 'Do well in a game: Snake 5, a 128 tile in 2048, 3 pipes in Flap, finish Memory, or draw Tic-Tac-Toe.', 1, 'games'],
@@ -796,6 +848,7 @@ function achAction(act) {
   else if (act === 'maps') openMaps();
   else if (act === 'met') openMet();
   else if (act === 'reader') openReader();
+  else if (act === 'music') openMusic();
   else if (act === 'openclip') { const u = S.clip; S.clipSeen = u; S.clip = ''; if (u) go(u); }
   else if (act === 'update') checkUpdate(true);
   else if (act === 'tour') showIntro(false);
@@ -817,6 +870,7 @@ const ACT = {
   games: openGames,
   maps: openMaps,
   met: openMet,
+  music: openMusic,
   awards: renderAch,
   achgo: a => { closeSheet(); setTimeout(() => achAction(a.dataset.a), 300); },
   tabmin: (a, e) => { e.stopPropagation(); minimizeTab(tabs[+a.dataset.i]); },
@@ -977,7 +1031,7 @@ function command(c) {
   else if (c === 'ai') renderAI();
   else if (c === 'fullscreen') storm.fullscreen();
   else if (c === 'zoomin') zoom(.1); else if (c === 'zoomout') zoom(-.1); else if (c === 'zoom0') zoom(0);
-  else if (c === 'esc') { if ($('#reader').classList.contains('on')) { closeReader(); return; } if ($('#met').classList.contains('on')) { closeMet(); return; } if ($('#maps').classList.contains('on')) { closeMaps(); return; } if ($('#games').classList.contains('on')) { closeGames(); return; } closeSheet(); if ($('#notes').classList.contains('on')) closeNotes(); closeFind(); }
+  else if (c === 'esc') { if ($('#music').classList.contains('on')) { closeMusic(); return; } if ($('#reader').classList.contains('on')) { closeReader(); return; } if ($('#met').classList.contains('on')) { closeMet(); return; } if ($('#maps').classList.contains('on')) { closeMaps(); return; } if ($('#games').classList.contains('on')) { closeGames(); return; } closeSheet(); if ($('#notes').classList.contains('on')) closeNotes(); closeFind(); }
 }
 document.addEventListener('keydown', e => {
   if ($('#intro')) {

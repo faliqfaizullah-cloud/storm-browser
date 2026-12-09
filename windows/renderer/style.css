@@ -341,3 +341,8 @@ body.mini ::-webkit-scrollbar-thumb{background:#c9c9cc}
 #reader{position:fixed;left:0;right:0;bottom:0;top:40px;background:var(--paper);z-index:26;display:none;border-top:var(--lw) solid var(--ink)}
 #reader.on{display:block}
 #readerframe{width:100%;height:100%;border:0;background:var(--paper)}
+
+/* Music overlay */
+#music{position:fixed;left:0;right:0;bottom:0;top:40px;background:#fff;z-index:27;display:none;border-top:var(--lw) solid var(--ink)}
+#music.on{display:block}
+#musicframe{width:100%;height:100%;border:0;background:#fff}
