@@ -41,6 +41,8 @@ public class MusicService extends Service implements MediaPlayer.OnCompletionLis
     static final String CH = "storm_music";
     static MusicService inst;
     static List<Tr> pendingQueue;
+    static float speedPref = 1f;
+    static int repeatPref = 0;   // 0 = all, 1 = one, 2 = off
 
     static class Tr {
         long id, albumId, dur; String title = "", artist = "", album = "", genre = ""; long added;
@@ -109,12 +111,22 @@ public class MusicService extends Service implements MediaPlayer.OnCompletionLis
         s.h.post(() -> {
             switch (a) {
                 case "toggle": if (s.playing) s.pause(); else s.resume(); break;
+                case "pause": s.pause(); break;
                 case "next": s.next(); break;
                 case "prev": s.prev(); break;
                 case "seek": s.seek((int) v); break;
                 case "stop": s.stopAll(); break;
             }
         });
+    }
+
+    static void setSpeed(float v) { speedPref = v; MusicService s = inst; if (s != null) s.h.post(s::applySpeed); }
+    static void setRepeat(int v) { repeatPref = v; }
+
+    void applySpeed() {
+        if (Build.VERSION.SDK_INT >= 23 && mp != null && prepared && playing) {
+            try { mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(speedPref)); } catch (Exception e) { }
+        }
     }
 
     static JSONObject state() {
@@ -139,18 +151,22 @@ public class MusicService extends Service implements MediaPlayer.OnCompletionLis
                 mp.setOnErrorListener((m, w, e) -> { prepared = false; h.post(this::next); return true; });
             }
             mp.reset(); mp.setDataSource(this, t.uri());
-            mp.setOnPreparedListener(m -> { prepared = true; if (focus()) { m.start(); playing = true; } refresh(); });
+            mp.setOnPreparedListener(m -> { prepared = true; if (focus()) { m.start(); playing = true; applySpeed(); } refresh(); });
             mp.prepareAsync();
         } catch (Exception e) { h.post(this::next); return; }
         loadArt(t); refresh();
     }
 
-    void resume() { if (mp == null || !prepared) return; if (focus()) { mp.start(); playing = true; refresh(); } }
+    void resume() { if (mp == null || !prepared) return; if (focus()) { mp.start(); playing = true; applySpeed(); refresh(); } }
     void pause() { if (mp != null && prepared && playing) { mp.pause(); playing = false; refresh(); } }
     void next() { if (q.isEmpty()) return; play((idx + 1) % q.size()); }
     void prev() { if (q.isEmpty()) return; if (prepared && mp != null && mp.getCurrentPosition() > 4000) { seek(0); return; } play((idx - 1 + q.size()) % q.size()); }
     void seek(int ms) { if (mp != null && prepared) { mp.seekTo(Math.max(0, ms)); refresh(); } }
-    @Override public void onCompletion(MediaPlayer m) { next(); }
+    @Override public void onCompletion(MediaPlayer m) {
+        if (repeatPref == 1) play(idx);
+        else if (repeatPref == 2 && idx >= q.size() - 1) { playing = false; refresh(); }
+        else next();
+    }
 
     void stopAll() {
         playing = false; idx = -1; q.clear();

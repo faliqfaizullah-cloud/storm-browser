@@ -66,6 +66,7 @@
           case 'b10': if (m) m.currentTime = Math.max(0, m.currentTime - 10); break;
           case 'seek': if (m && isFinite(v)) m.currentTime = v; break;
           case 'seek0': if (m) m.currentTime = 0; break;
+          case 'rate': if (m && isFinite(v) && v > 0) m.playbackRate = v; break;
         }
       } catch (e) { }
       post();

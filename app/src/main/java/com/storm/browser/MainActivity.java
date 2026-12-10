@@ -2415,9 +2415,27 @@ public class MainActivity extends Activity {
                     if (u.startsWith("https://")) { closeMusic(); hnd.postDelayed(() -> newTab(u, false), 350); }
                     break;
                 }
+                case "set": {
+                    String k = o.optString("k"); double v = o.optDouble("v", 0);
+                    if ("speed".equals(k)) MusicService.setSpeed((float) v);
+                    else if ("repeat".equals(k)) MusicService.setRepeat((int) v);
+                    else if ("sleep".equals(k)) setSleep((int) v);
+                    break;
+                }
                 case "close": closeMusic(); break;
             }
         } catch (Exception e) { }
+    }
+
+    final Runnable sleepRun = () -> {
+        MusicService.cmd("pause", 0);
+        for (Tab t : tabs) if (t.mp != null && t.web != null) t.web.evaluateJavascript("window.__stormWeb&&window.__stormWeb.cmd('pause')", null);
+        toast("Sleep timer: music paused");
+    };
+
+    void setSleep(int min) {
+        hnd.removeCallbacks(sleepRun);
+        if (min > 0) hnd.postDelayed(sleepRun, min * 60000L);
     }
 
     void pushLib() {

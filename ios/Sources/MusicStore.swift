@@ -7,6 +7,9 @@ final class MusicStore {
     static let shared = MusicStore()
     private var items: [UInt64: MPMediaItem] = [:]
     private let player = MPMusicPlayerController.applicationMusicPlayer
+    private var rate: Float = 1
+    private var repeatV = 0
+    private var sleepItem: DispatchWorkItem?
 
     var authorized: Bool { MPMediaLibrary.authorizationStatus() == .authorized }
 
@@ -33,8 +36,19 @@ final class MusicStore {
         guard !list.isEmpty else { return }
         player.setQueue(with: MPMediaItemCollection(items: list))
         player.shuffleMode = .off
-        player.repeatMode = .all
+        player.repeatMode = repeatV == 1 ? .one : (repeatV == 2 ? MPMusicRepeatMode.none : .all)
         player.play()
+        if rate != 1 { player.currentPlaybackRate = rate }
+    }
+
+    func setRate(_ v: Double) { rate = Float(v); if player.playbackState == .playing { player.currentPlaybackRate = rate } }
+    func setRepeat(_ v: Int) { repeatV = v; player.repeatMode = v == 1 ? .one : (v == 2 ? MPMusicRepeatMode.none : .all) }
+    func sleep(_ minutes: Int, _ onFire: @escaping () -> Void) {
+        sleepItem?.cancel(); sleepItem = nil
+        guard minutes > 0 else { return }
+        let w = DispatchWorkItem { [weak self] in self?.player.pause(); onFire() }
+        sleepItem = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(minutes * 60), execute: w)
     }
 
     func toggle() { if player.playbackState == .playing { player.pause() } else { player.play() } }
@@ -166,6 +180,11 @@ final class MusicCoordinator: NSObject, WKScriptMessageHandler {
                     w.evaluateJavaScript("window.__stormWeb&&window.__stormWeb.cmd(\"\(cmd)\",\(v))")
                 }
             case "open": if let u = d["url"] as? String, u.hasPrefix("https://") { self.onOpen(u) }
+            case "set":
+                let k = d["k"] as? String ?? "", v = (d["v"] as? Double) ?? 0
+                if k == "speed" { st.setRate(v) }
+                else if k == "repeat" { st.setRepeat(Int(v)) }
+                else if k == "sleep" { st.sleep(Int(v)) { self.tabs().forEach { t in if t.mp != nil { t.web?.evaluateJavaScript("window.__stormWeb&&window.__stormWeb.cmd('pause')") } } } }
             case "close": self.onClose()
             default: break
             }

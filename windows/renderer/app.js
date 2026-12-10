@@ -103,7 +103,17 @@ function select(i) {
   showCurrent();
 }
 const MU = { urls: [], meta: {}, q: [], i: -1, audio: new Audio(), art: {} };
-MU.audio.addEventListener('ended', () => muGo(MU.i + 1));
+MU.repeat = 0; MU.rate = 1;
+MU.audio.addEventListener('ended', () => {
+  if (MU.repeat === 1) { MU.audio.currentTime = 0; MU.audio.play().catch(() => { }); }
+  else if (MU.repeat === 2 && MU.i >= MU.q.length - 1) { /* stop at the end */ }
+  else muGo(MU.i + 1);
+});
+function muSleepNow() {
+  MU.audio.pause();
+  tabs.forEach(t => { if (t.mp && t.wv) { try { t.wv.executeJavaScript("window.__stormWeb&&window.__stormWeb.cmd('pause')").catch(() => { }); } catch (e) { } } });
+  toast('Sleep timer: music paused');
+}
 function muSend(type, data) { const f = $('#musicframe'); if (f && f.contentWindow) f.contentWindow.postMessage({ musicRecv: [type, data] }, '*'); }
 function openMusic() {
   closeSheet();
@@ -113,7 +123,7 @@ function openMusic() {
 function closeMusic() { $('#music').classList.remove('on'); $('#musicframe').src = 'about:blank'; }
 function muGo(i) {
   if (!MU.q.length) return; i = (i + MU.q.length) % MU.q.length; MU.i = i; const id = MU.q[i];
-  MU.audio.src = MU.urls[id - 1]; MU.audio.play().catch(() => { });
+  MU.audio.src = MU.urls[id - 1]; MU.audio.defaultPlaybackRate = MU.rate; MU.audio.playbackRate = MU.rate; MU.audio.play().catch(() => { });
   try { const t = MU.meta[id]; navigator.mediaSession.metadata = new MediaMetadata({ title: t[1], artist: t[2], album: t[3], artwork: MU.art[id] ? [{ src: MU.art[id], sizes: '240x240', type: 'image/jpeg' }] : [] }); } catch (e) { }
 }
 function muState() { const id = MU.q[MU.i]; if (!id) return {}; return { id, playing: !MU.audio.paused, pos: MU.audio.currentTime * 1000, dur: (MU.audio.duration || 0) * 1000 }; }
@@ -138,6 +148,11 @@ async function muAct(o) {
     case 'poll': muSend(o.src === 'web' ? 'web' : 'state', o.src === 'web' ? muWeb() : muState()); break;
     case 'wcmd': { const t = tabs[o.tab]; if (t && t.wv) { t.wv.executeJavaScript('window.__stormWeb&&window.__stormWeb.cmd(' + JSON.stringify(String(o.c)) + ',' + (o.v == null ? 'null' : Number(o.v)) + ')').catch(() => { }); ach('music_web'); } break; }
     case 'open': if (/^https:/i.test(o.url)) { closeMusic(); newTab(o.url, false); } break;
+    case 'set':
+      if (o.k === 'speed') { MU.rate = Number(o.v) || 1; MU.audio.defaultPlaybackRate = MU.rate; MU.audio.playbackRate = MU.rate; }
+      else if (o.k === 'repeat') MU.repeat = o.v | 0;
+      else if (o.k === 'sleep') { clearTimeout(MU.sl); if (o.v > 0) MU.sl = setTimeout(muSleepNow, o.v * 60000); }
+      break;
     case 'close': closeMusic(); break;
   }
 }
