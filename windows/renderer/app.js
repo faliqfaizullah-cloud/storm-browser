@@ -645,6 +645,7 @@ let introIdx = 0, introTimer = null, introTyper = null, introFirst = false, intr
 
 // what changed, newest first: version, glyph, title, body
 const CHANGES = [
+  ['3.24', 'SAFER', 'Sign in &\nsafe downloads.', 'Google sign-in works with pop-ups. Risky downloads (installers, scripts, insecure links) ask first, then show a fingerprint you can check on VirusTotal.'],
   ['3.22', 'MUSIC', 'Spin your\nmusic.', 'A new Music player: it finds the songs in your Music folder by itself and plays them. It can also control YouTube and other music sites in your tabs.'],
   ['3.21', 'HANDY', 'Small things,\nbig help.', 'Reader mode with read-aloud and offline saving. Save as PDF, reopen closed tabs, and an Open copied link shortcut on Home.'],
   ['3.20', 'MET', 'Google Meet,\nrecorded.', 'New MET section: start or join a Google Meet call without leaving Storm, and every call is recorded on your device. Find, play and share recordings in MET.'],

@@ -94,6 +94,11 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.security.MessageDigest;
+import android.content.IntentFilter;
+import android.content.BroadcastReceiver;
+import androidx.core.content.ContextCompat;
+import androidx.webkit.WebSettingsCompat;
 import java.util.List;
 import java.text.SimpleDateFormat;
 import java.security.KeyStore;
@@ -161,7 +166,7 @@ public class MainActivity extends Activity {
         {"Brave", "https://search.brave.com"}, {"Reddit", "https://www.reddit.com"}};
 
     static class Tab {
-        boolean min; float bx = -1, by; int wi = -1; ScriptHandler adHandle; WebView web; String title = "New tab", url = ""; boolean priv, desktop; Bitmap thumb; String mp; long mpAt;
+        boolean min; float bx = -1, by; int wi = -1; ScriptHandler adHandle; WebView web; String title = "New tab", url = ""; boolean priv, desktop; Bitmap thumb; String mp; long mpAt; Tab opener;
     }
 
     static final String MEDIA_JS = "(function(){if(window.__stormMedia)return;window.__stormMedia=1;"
@@ -2334,6 +2339,90 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return null; }
     }
 
+    // ================= safe downloads =================
+    static final HashSet<String> RISKY_EXT = new HashSet<>(java.util.Arrays.asList("apk", "apks", "xapk", "apkm", "exe", "msi", "bat", "cmd", "scr", "com", "pif", "jar", "vbs", "vbe", "ps1", "js", "jse", "wsf", "lnk", "sh", "dmg", "pkg", "deb", "rpm", "iso", "dll", "reg", "hta", "cpl"));
+    final java.util.HashMap<Long, String[]> dlWatch = new java.util.HashMap<>();
+    boolean dlRcvOn;
+
+    static String fmtBytes(long b) {
+        if (b < 1024) return b + " B";
+        if (b < 1048576) return (b / 1024) + " KB";
+        if (b < 1073741824L) return String.format(Locale.US, "%.1f MB", b / 1048576.0);
+        return String.format(Locale.US, "%.2f GB", b / 1073741824.0);
+    }
+
+    void onDownloadRequest(final String url, final String ua, String cd, final String mime, long len) {
+        final String fn = URLUtil.guessFileName(url, cd, mime);
+        final int dot = fn.lastIndexOf('.');
+        final String ext = dot >= 0 ? fn.substring(dot + 1).toLowerCase(Locale.US) : "";
+        final boolean risky = RISKY_EXT.contains(ext), plain = url.startsWith("http://");
+        if (!risky && !plain) { startDl(url, ua, fn, mime, false); return; }
+        StringBuilder sb = new StringBuilder("From: " + hostOf(url));
+        if (len > 0) sb.append("\nSize: ").append(fmtBytes(len));
+        if (risky) sb.append("\n\nThis type of file (.").append(ext).append(") can install or run software on your device. Only continue if you trust this site and were expecting this file.");
+        if (plain) sb.append("\n\nThis site is not secure (http), so the file could have been changed on its way to you.");
+        dlg().setTitle("Check this download").setMessage(fn + "\n\n" + sb)
+            .setPositiveButton("Download anyway", (d, which) -> startDl(url, ua, fn, mime, risky))
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    void startDl(String url, String ua, String fn, String mime, boolean watch) {
+        try {
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+            if (mime != null && !mime.isEmpty()) r.setMimeType(mime);
+            r.addRequestHeader("User-Agent", ua);
+            String ck = CookieManager.getInstance().getCookie(url); if (ck != null) r.addRequestHeader("cookie", ck);
+            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fn);
+            long id = ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
+            if (watch) { dlWatch.put(id, new String[]{fn, mime == null ? "" : mime}); watchDownloads(); }
+            toast("Downloading " + fn);
+        } catch (Exception e) { toast("Download failed"); }
+    }
+
+    void watchDownloads() {
+        if (dlRcvOn) return;
+        dlRcvOn = true;
+        ContextCompat.registerReceiver(this, new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                long id = i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                String[] info = dlWatch.remove(id);
+                if (info != null) finishDl(id, info);
+            }
+        }, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED);
+    }
+
+    void finishDl(final long id, final String[] info) {
+        final Uri u = ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).getUriForDownloadedFile(id);
+        if (u == null) return;
+        new Thread(() -> {
+            String hex = "";
+            try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
+                MessageDigest md = MessageDigest.getInstance("SHA-256"); byte[] b = new byte[65536]; int n;
+                while (in != null && (n = in.read(b)) > 0) md.update(b, 0, n);
+                StringBuilder sb = new StringBuilder(); for (byte x : md.digest()) sb.append(String.format("%02x", x));
+                hex = sb.toString();
+            } catch (Exception e) { }
+            final String sha = hex;
+            runOnUiThread(() -> showDlResult(u, info, sha));
+        }).start();
+    }
+
+    void showDlResult(final Uri u, final String[] info, final String sha) {
+        final boolean apk = info[0].toLowerCase(Locale.US).endsWith(".apk");
+        String msg = info[0] + "\n\nSHA-256 fingerprint:\n" + (sha.length() == 64 ? sha.substring(0, 32) + "\n" + sha.substring(32) : "(could not be calculated)");
+        msg += "\n\nNot sure about this file? Check its fingerprint on VirusTotal. Only the fingerprint is looked up; the file itself is not uploaded.";
+        if (apk) msg += "\n\nWhen you install an app that did not come from Google Play, Android may show a Play Protect message. That message comes from Android, not from Storm.";
+        final String mt = apk ? "application/vnd.android.package-archive" : (info[1].isEmpty() ? "*/*" : info[1]);
+        AlertDialog.Builder b = dlg().setTitle("Downloaded").setMessage(msg).setNegativeButton("Close", null);
+        if (sha.length() == 64) b.setNeutralButton("Check on VirusTotal", (d, which) -> newTab("https://www.virustotal.com/gui/file/" + sha, false));
+        b.setPositiveButton(apk ? "Install" : "Open", (d, which) -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, mt).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); }
+            catch (Exception e) { toast("No app can open this file"); }
+        });
+        b.show();
+    }
+
     // ================= MUSIC: library player + web media control =================
     FrameLayout muLayer; WebView muWv; boolean muOpen, libLoaded, libLoading;
     volatile java.util.HashMap<Long, MusicService.Tr> libMap = new java.util.HashMap<>();
@@ -3071,6 +3160,7 @@ public class MainActivity extends Activity {
 
     // what changed, newest first: version, glyph, title, body
     static final String[][] CHANGES = {
+        {"3.24", "SAFER", "Sign in &\nsafe downloads.", "Google sign-in works in pop-ups, and Safe Browsing is on. Risky downloads (apps, installers, insecure links) ask first, then show a fingerprint you can check on VirusTotal."},
         {"3.22", "MUSIC", "Spin your\nmusic.", "A new Music player: it finds the songs on your phone by itself, plays them in the background, and shake or spin your phone to shuffle. It can also control YouTube and other music sites in your tabs."},
         {"3.21", "HANDY", "Small things,\nbig help.", "Reader mode with read-aloud and offline saving. Find in page, save as PDF, reopen closed tabs, and an Open copied link shortcut on Home."},
         {"3.20", "MET", "Google Meet,\nrecorded.", "New MET section: start or join a Google Meet call without leaving Storm, and every call is recorded on your device. Find, play and share recordings in MET."},
@@ -3832,6 +3922,12 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false); s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setUserAgentString(t.desktop ? DESKTOP_UA : chromeUA());
         if (t.priv) { s.setCacheMode(WebSettings.LOAD_NO_CACHE); s.setSaveFormData(false); }
+        s.setJavaScriptCanOpenWindowsAutomatically(true); s.setSupportMultipleWindows(true);
+        try {
+            // Google (and other sign-in pages) refuse apps that announce themselves with this header
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) WebSettingsCompat.setRequestedWithHeaderOriginAllowList(s, new HashSet<String>());
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) WebSettingsCompat.setSafeBrowsingEnabled(s, true);
+        } catch (Throwable e) { }
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, false);
         w.setBackgroundColor(oled ? PAPER : WHITE); w.setOverScrollMode(View.OVER_SCROLL_NEVER);
         w.addJavascriptInterface(new MediaBridge(), "StormMedia");
@@ -3883,6 +3979,23 @@ public class MainActivity extends Activity {
                 wrapper.addView(v, new FrameLayout.LayoutParams(-1, -1));
             }
             @Override public void onHideCustomView() { hideCustom(); }
+            @Override public boolean onCreateWindow(WebView v, boolean isDialog, boolean userGesture, android.os.Message msg) {
+                if (!userGesture) return false;   // pop-ups nobody asked for stay blocked
+                Tab nt = new Tab(); nt.priv = t.priv; nt.desktop = t.desktop; nt.opener = t; nt.url = "about:blank";
+                tabs.add(nt); nt.web = makeWeb(nt);
+                ((WebView.WebViewTransport) msg.obj).setWebView(nt.web); msg.sendToTarget();
+                achSet("tabs3", tabs.size()); select(tabs.size() - 1);
+                return true;
+            }
+            @Override public void onCloseWindow(final WebView popup) {
+                runOnUiThread(() -> {
+                    for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).web == popup) {
+                        Tab op = tabs.get(i).opener; closeTab(i);
+                        int oi = op == null ? -1 : tabs.indexOf(op); if (oi >= 0) select(oi);
+                        break;
+                    }
+                });
+            }
             @Override public void onPermissionRequest(final PermissionRequest req) {
                 runOnUiThread(() -> {
                     boolean meet = req.getOrigin() != null && "meet.google.com".equals(req.getOrigin().getHost());
@@ -3902,18 +4015,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onPermissionRequestCanceled(PermissionRequest r) { if (pendingPerm == r) pendingPerm = null; }
         });
-        w.setDownloadListener((url, ua, cd, mime, len) -> {
-            try {
-                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
-                r.setMimeType(mime); r.addRequestHeader("User-Agent", ua);
-                String ck = CookieManager.getInstance().getCookie(url); if (ck != null) r.addRequestHeader("cookie", ck);
-                r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                String fn = URLUtil.guessFileName(url, cd, mime);
-                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fn);
-                ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
-                toast("Downloading " + fn);
-            } catch (Exception e) { toast("Download failed"); }
-        });
+        w.setDownloadListener((url, ua, cd, mime, len) -> onDownloadRequest(url, ua, cd, mime, len));
         w.setOnLongClickListener(v -> {
             WebView.HitTestResult r = w.getHitTestResult(); int ty = r.getType(); final String ex = r.getExtra();
             if (ex != null) hap(HapticFeedbackConstants.LONG_PRESS);

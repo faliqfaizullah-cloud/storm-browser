@@ -30,9 +30,30 @@ function cleanUA() {
   return UA;
 }
 const PARTS = ['persist:storm', 'storm-private'];
+const RISKY_EXT = new Set(['exe', 'msi', 'bat', 'cmd', 'scr', 'com', 'pif', 'jar', 'vbs', 'vbe', 'ps1', 'js', 'jse', 'wsf', 'lnk', 'sh', 'dmg', 'pkg', 'deb', 'rpm', 'iso', 'dll', 'reg', 'hta', 'cpl', 'apk', 'apks', 'xapk']);
+function chromeBrands() { const m = String(process.versions.chrome || '126').split('.')[0]; return '"Chromium";v="' + m + '", "Google Chrome";v="' + m + '", "Not.A/Brand";v="99"'; }
+function isAuthUrl(url) {
+  let u; try { u = new URL(url); } catch (e) { return false; }
+  const h = u.hostname, p = u.pathname;
+  return /^(accounts\.google\.com|accounts\.youtube\.com|login\.microsoftonline\.com|login\.live\.com|appleid\.apple\.com)$/i.test(h)
+    || (/(^|\.)facebook\.com$/i.test(h) && /\/dialog\//.test(p)) || (h === 'github.com' && /^\/login\/oauth/.test(p))
+    || (/(^|\.)discord\.com$/i.test(h) && /oauth2/.test(p)) || (h === 'id.twitch.tv' && /oauth2/.test(p));
+}
+function sha256File(f) {
+  return new Promise(res => {
+    const h = require('crypto').createHash('sha256'), s = fs.createReadStream(f);
+    s.on('data', d => h.update(d)); s.on('end', () => res(h.digest('hex'))); s.on('error', () => res(''));
+  });
+}
 function setupSession(name) {
   const ses = session.fromPartition(name);
   ses.setUserAgent(cleanUA());
+  // sign-in pages (Google especially) turn away anything that does not look like a normal Chrome
+  ses.webRequest.onBeforeSendHeaders((d, cb) => {
+    const h = d.requestHeaders;
+    for (const k of Object.keys(h)) if (k.toLowerCase() === 'sec-ch-ua') h[k] = chromeBrands();
+    cb({ requestHeaders: h });
+  });
   ses.webRequest.onBeforeRequest((d, cb) => {
     if (adsOn() && d.resourceType !== 'mainFrame' && ads.isBlocked(d.url)) { blocked++; cb({ cancel: true }); }
     else cb({});
@@ -40,7 +61,28 @@ function setupSession(name) {
   ses.setPermissionRequestHandler((wc, perm, cb) =>
     cb(['fullscreen', 'media', 'notifications', 'clipboard-sanitized-write', 'pointerLock', 'mediaKeySystem'].includes(perm)));
   ses.on('will-download', (e, item) => {
-    item.once('done', (ev, state) => send('toast', state === 'completed' ? 'Downloaded ' + item.getFilename() : 'Download ' + state));
+    const name = item.getFilename(), ext = path.extname(name).slice(1).toLowerCase(), url = item.getURL();
+    const risky = RISKY_EXT.has(ext), insecure = /^http:/i.test(url);
+    if (risky || insecure) {
+      // ask first; the file is held until the answer
+      let host = ''; try { host = new URL(url).hostname; } catch (x) { }
+      item.setSavePath(path.join(app.getPath('downloads'), name));
+      item.pause();
+      let detail = 'From: ' + host + '\nSize: ' + (item.getTotalBytes() > 0 ? (item.getTotalBytes() / 1048576).toFixed(1) + ' MB' : 'unknown');
+      if (risky) detail += '\n\nThis type of file (.' + ext + ') can install or run software on your computer. Only continue if you trust this site and were expecting this file.';
+      if (insecure) detail += '\n\nThis site is not secure (http), so the file could have been changed on its way to you.';
+      dialog.showMessageBox(win, { type: 'warning', buttons: ['Download anyway', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Check this download', message: name, detail, noLink: true })
+        .then(r => { if (r.response === 0) item.resume(); else item.cancel(); });
+    }
+    item.once('done', async (ev, state) => {
+      send('toast', state === 'completed' ? 'Downloaded ' + name : 'Download ' + state);
+      if (state !== 'completed' || !risky) return;
+      const f = item.getSavePath(), sha = await sha256File(f);
+      let more = '\n\nNot sure about this file? Check its fingerprint on VirusTotal. Only the fingerprint is looked up; the file itself is not uploaded.';
+      if (['exe', 'msi'].includes(ext)) more += '\n\nWindows may show a "Windows protected your PC" (SmartScreen) message for programs it does not know yet. That message comes from Windows, not from Storm.';
+      const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Check on VirusTotal', 'Show in folder', 'Close'], defaultId: 2, cancelId: 2, title: 'Downloaded', message: name, detail: 'SHA-256 fingerprint:\n' + (sha || '(could not be calculated)') + more, noLink: true });
+      if (r.response === 0 && sha) send('open-tab', 'https://www.virustotal.com/gui/file/' + sha); else if (r.response === 1) shell.showItemInFolder(f);
+    });
   });
   return ses;
 }
@@ -81,7 +123,11 @@ function createWindow() {
 // guest pages (webviews): new windows -> new tab, shortcuts, context menu
 app.on('web-contents-created', (e, wc) => {
   if (wc.getType() !== 'webview') return;
-  wc.setWindowOpenHandler(({ url }) => { send('open-tab', url); return { action: 'deny' }; });
+  // sign-in pop-ups must stay connected to the page that opened them, so they open as a real window
+  wc.setWindowOpenHandler(({ url }) => {
+    if (isAuthUrl(url)) return { action: 'allow', overrideBrowserWindowOptions: { width: 500, height: 720, autoHideMenuBar: true, parent: win, title: 'Sign in' } };
+    send('open-tab', url); return { action: 'deny' };
+  });
   wc.on('before-input-event', (ev, input) => {
     if (input.type !== 'keyDown') return;
     const c = input.control || input.meta, k = String(input.key).toLowerCase();

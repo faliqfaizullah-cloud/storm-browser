@@ -24,17 +24,20 @@ final class TabState: NSObject, ObservableObject, Identifiable, WKNavigationDele
         super.init()
     }
 
-    func ensureWeb() -> WKWebView {
+    func ensureWeb(popup: WKWebViewConfiguration? = nil) -> WKWebView {
         if let w = web { return w }
-        let cfg = WKWebViewConfiguration()
-        cfg.websiteDataStore = priv ? WKWebsiteDataStore.nonPersistent() : WKWebsiteDataStore.default()
-        cfg.allowsInlineMediaPlayback = true
-        cfg.mediaTypesRequiringUserActionForPlayback = []
-        AdBlock.attach(to: cfg.userContentController)
-        cfg.userContentController.add(MeetStore.shared, name: "StormMeet")
-        cfg.userContentController.add(WeakMsg(self), name: "StormWeb")
-        if let mw = MusicStore.webScript() { cfg.userContentController.addUserScript(mw) }
-        if let ms = MeetStore.script() { cfg.userContentController.addUserScript(ms) }
+        // a sign-in pop-up must use the configuration WebKit hands us, so it stays connected to the page that opened it
+        let cfg = popup ?? WKWebViewConfiguration()
+        if popup == nil {
+            cfg.websiteDataStore = priv ? WKWebsiteDataStore.nonPersistent() : WKWebsiteDataStore.default()
+            cfg.allowsInlineMediaPlayback = true
+            cfg.mediaTypesRequiringUserActionForPlayback = []
+            AdBlock.attach(to: cfg.userContentController)
+            cfg.userContentController.add(MeetStore.shared, name: "StormMeet")
+            cfg.userContentController.add(WeakMsg(self), name: "StormWeb")
+            if let mw = MusicStore.webScript() { cfg.userContentController.addUserScript(mw) }
+            if let ms = MeetStore.script() { cfg.userContentController.addUserScript(ms) }
+        }
         let w = WKWebView(frame: .zero, configuration: cfg)
         w.navigationDelegate = self
         w.uiDelegate = self
@@ -116,10 +119,16 @@ final class TabState: NSObject, ObservableObject, Identifiable, WKNavigationDele
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let u = navigationAction.request.url {
-            DispatchQueue.main.async { self.browser?.newTab(url: u.absoluteString, priv: self.priv) }
+        // opened by a tap: give the page a real window so it can talk back to the page that opened it (Sign in with Google)
+        guard let b = browser else { return nil }
+        return b.newPopupTab(configuration: configuration, priv: priv).ensureWeb(popup: configuration)
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        DispatchQueue.main.async {
+            guard let b = self.browser, let i = b.tabs.firstIndex(where: { $0.web === webView }) else { return }
+            b.close(i)
         }
-        return nil
     }
 }
 
@@ -133,6 +142,15 @@ final class Browser: ObservableObject {
     init() {
         newTab()
         AdBlock.onReady = { [weak self] in self?.applyAds() }
+    }
+
+    func newPopupTab(configuration: WKWebViewConfiguration, priv: Bool) -> TabState {
+        let t = TabState(priv: priv)
+        t.browser = self
+        t.showHome = false
+        tabs.append(t)
+        cur = tabs.count - 1
+        return t
     }
 
     func newTab(url: String? = nil, priv: Bool = false) {
