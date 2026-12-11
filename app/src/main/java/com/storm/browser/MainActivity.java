@@ -17,6 +17,7 @@ import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RenderEffect;
+import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -714,12 +715,46 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams top(int dpv) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2); l.topMargin = dp(dpv); return l; }
 
     // ================= home =================
+    /** frosted-glass card background: translucent fill, light edge, rounded corners */
+    GradientDrawable glassBg(int tint, boolean dark, int radiusDp) {
+        int top, bot, stroke;
+        if (tint != 0) { top = (tint & 0xFFFFFF) | 0xC0000000; bot = (tint & 0xFFFFFF) | 0x8C000000; stroke = 0xA6FFFFFF; }
+        else if (dark) { top = 0x30FFFFFF; bot = 0x12FFFFFF; stroke = 0x4DFFFFFF; }
+        else { top = 0x99FFFFFF; bot = 0x47FFFFFF; stroke = 0xC0FFFFFF; }
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{top, bot});
+        g.setCornerRadius(dp(radiusDp)); g.setStroke(Math.max(1, dp(1)), stroke);
+        return g;
+    }
+
+    GradientDrawable pillBg(int color) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(14)); return g; }
+
+    /** soft, blurred colour orbs that sit behind the glass cards at the top of Home */
+    class AuroraView extends View {
+        final Paint ap = new Paint(Paint.ANTI_ALIAS_FLAG); final int c1, c2, c3; final boolean dk;
+        AuroraView(Context c, int accent, boolean dark) {
+            super(c); dk = dark; float[] h = new float[3]; Color.colorToHSV(accent, h);
+            c1 = accent; c2 = Color.HSVToColor(new float[]{(h[0] + 140) % 360, 0.62f, 1f}); c3 = Color.HSVToColor(new float[]{(h[0] + 250) % 360, 0.5f, 1f});
+        }
+        void orb(Canvas c, float x, float y, float r, int col, int alpha) {
+            int rgb = col & 0xFFFFFF;
+            ap.setShader(new RadialGradient(x, y, r, new int[]{rgb | (alpha << 24), rgb | ((alpha * 45 / 100) << 24), rgb}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            c.drawCircle(x, y, r, ap);
+        }
+        @Override protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            orb(c, w * 0.82f, h * 0.15f, w * 0.64f, c1, dk ? 0xA0 : 0x96);
+            orb(c, w * 0.10f, h * 0.36f, w * 0.56f, c2, dk ? 0x88 : 0x78);
+            orb(c, w * 0.80f, h * 0.64f, w * 0.52f, c3, dk ? 0x74 : 0x68);
+        }
+    }
+
     void buildHome(boolean priv, boolean anim) {
         home.removeAllViews();
         final Bitmap wbm = priv ? null : wallBitmap(cur());
         final boolean wall = wbm != null;
         final int fg = wall ? WHITE : pageFg(priv), bgc = wall ? 0xFF111111 : pageBg(priv), acc = priv ? PURPLE : accentColor();
         final int cf = wall ? 0x66000000 : 0;
+        final boolean darkUi = wall || (Color.red(bgc) * 0.299 + Color.green(bgc) * 0.587 + Color.blue(bgc) * 0.114) < 110;
         home.setBackgroundColor(wall ? 0xFF000000 : bgc);
         if (wall) {
             ImageView wiv = new ImageView(this); wiv.setImageBitmap(wbm); wiv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -727,53 +762,55 @@ public class MainActivity extends Activity {
             View dimv = new View(this); dimv.setBackgroundColor(Color.argb(sp.getInt("wall_dim", 35) * 255 / 100, 0, 0, 0));
             home.addView(dimv, new FrameLayout.LayoutParams(-1, -1));
         }
+        final AuroraView aurora = new AuroraView(this, acc, darkUi);
+        if (!wall) home.addView(aurora, new FrameLayout.LayoutParams(-1, dp(560)));
         ScrollView sv = new ScrollView(this); sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(10), dp(16), botInset + dp(210));
+        final ScrollView svf = sv;
+        sv.getViewTreeObserver().addOnScrollChangedListener(() -> aurora.setTranslationY(-svf.getScrollY() * 0.45f));
         int idx = 0;
         View hd = header(fg, "Menu", v -> openMenu()); col.addView(hd); if (anim) slide(hd, idx++);
         TextView title = D(priv ? "Private\nSession" : "Quick\nAccess", 66, fg); col.addView(title, top(10)); if (anim) slide(title, idx++);
 
-        // VPN banner (CONNECTED | ON)
+        // VPN banner (frosted glass; tinted with the accent when connected)
         {
-            int vbf = vpnUp ? acc : fg, vbt = vpnUp ? on(acc) : bgc;
-            LinearLayout vb = new LinearLayout(this); vb.setBackgroundColor(vbf); vb.setGravity(Gravity.CENTER_VERTICAL);
+            int vtx = vpnUp ? on(acc) : fg, vpt = vpnUp ? acc : (wall ? 0xFF111111 : bgc);
+            LinearLayout vb = new LinearLayout(this); vb.setBackground(glassBg(vpnUp ? acc : 0, darkUi, 18)); vb.setClipToOutline(true); vb.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout vl = new LinearLayout(this); vl.setOrientation(LinearLayout.VERTICAL); vl.setPadding(dp(16), dp(12), dp(8), dp(12));
             String vh = vpnHost();
-            vl.addView(L(hasVpn() ? "VPN \u00B7 " + (vh.isEmpty() ? "server" : vh) : "VPN \u00B7 tap to set up", 11, vbt));
-            vl.addView(D(vpnBusy ? "Working" : (vpnUp ? "Connected" : "VPN off"), 34, vbt), top(4));
+            vl.addView(L(hasVpn() ? "VPN \u00B7 " + (vh.isEmpty() ? "server" : vh) : "VPN \u00B7 tap to set up", 11, vtx));
+            vl.addView(D(vpnBusy ? "Working" : (vpnUp ? "Connected" : "VPN off"), 34, vtx), top(4));
             vb.addView(vl, new LinearLayout.LayoutParams(0, -2, 1f));
-            vb.addView(vline(vbt), new LinearLayout.LayoutParams(LW, dp(64)));
-            FrameLayout vBox = new FrameLayout(this); vBox.setBackgroundColor(vbt);
-            TextView vT = D(vpnUp ? "On" : "Off", 40, vbf); vT.setGravity(Gravity.CENTER);
+            FrameLayout vBox = new FrameLayout(this); vBox.setBackground(pillBg(vtx));
+            TextView vT = D(vpnUp ? "On" : "Off", 40, vpt); vT.setGravity(Gravity.CENTER);
             vBox.addView(vT, new FrameLayout.LayoutParams(-1, -1));
-            LinearLayout.LayoutParams vob = new LinearLayout.LayoutParams(dp(100), dp(60)); vob.setMargins(dp(14), 0, dp(14), 0);
+            LinearLayout.LayoutParams vob = new LinearLayout.LayoutParams(dp(100), dp(60)); vob.setMargins(dp(14), dp(8), dp(14), dp(8));
             vb.addView(vBox, vob);
             vb.setOnClickListener(v -> vpnToggle());
             vb.setOnLongClickListener(v -> { hap(HapticFeedbackConstants.LONG_PRESS); openVpnScreen(); return true; });
             press(vb);
             col.addView(vb, top(14)); if (anim) slide(vb, idx++);
         }
-        // status banner (black block with ON box)
-        int bf = fg, bt = bgc;
-        LinearLayout ban = new LinearLayout(this); ban.setBackgroundColor(bf); ban.setGravity(Gravity.CENTER_VERTICAL);
+        // status banner (frosted glass)
+        int bt = fg, bpt = wall ? 0xFF111111 : bgc;
+        LinearLayout ban = new LinearLayout(this); ban.setBackground(glassBg(0, darkUi, 18)); ban.setClipToOutline(true); ban.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout bl = new LinearLayout(this); bl.setOrientation(LinearLayout.VERTICAL); bl.setPadding(dp(16), dp(12), dp(8), dp(12));
         bl.addView(L(priv ? "History" : "Ad block \u00B7 " + blocked.get() + " blocked", 11, bt));
         LinearLayout.LayoutParams bt1 = new LinearLayout.LayoutParams(-2, -2); bt1.topMargin = dp(4);
         bl.addView(D(priv ? "Not saved" : (blockAds ? "Protected" : "Exposed"), 38, bt), bt1);
         ban.addView(bl, new LinearLayout.LayoutParams(0, -2, 1f));
-        ban.addView(vline(bt), new LinearLayout.LayoutParams(LW, dp(64)));
-        FrameLayout onBox = new FrameLayout(this); onBox.setBackgroundColor(bt);
-        TextView onT = D(priv ? "Off" : (blockAds ? "On" : "Off"), 40, bf); onT.setGravity(Gravity.CENTER);
+        FrameLayout onBox = new FrameLayout(this); onBox.setBackground(pillBg(bt));
+        TextView onT = D(priv ? "Off" : (blockAds ? "On" : "Off"), 40, bpt); onT.setGravity(Gravity.CENTER);
         onBox.addView(onT, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout.LayoutParams ob = new LinearLayout.LayoutParams(dp(100), dp(60)); ob.setMargins(dp(14), 0, dp(14), 0);
+        LinearLayout.LayoutParams ob = new LinearLayout.LayoutParams(dp(100), dp(60)); ob.setMargins(dp(14), dp(8), dp(14), dp(8));
         ban.addView(onBox, ob);
         if (!priv) ban.setOnClickListener(v -> { confirmH(); blockAds = !blockAds; sp.edit().putBoolean("ads", blockAds).apply(); applyAdsAll(); buildHome(false, false); });
         press(ban);
         col.addView(ban, top(14)); if (anim) slide(ban, idx++);
 
         // hero card
-        FrameLayout hero = new FrameLayout(this); hero.setBackgroundColor(acc);
+        FrameLayout hero = new FrameLayout(this); hero.setBackground(glassBg(acc, darkUi, 22)); hero.setClipToOutline(true);
         Bitmap bg = priv ? null : loadBg();
         if (bg != null) {
             ImageView iv = new ImageView(this); iv.setImageBitmap(bg); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -797,7 +834,7 @@ public class MainActivity extends Activity {
         col.addView(hero, hlp); if (anim) slide(hero, idx++);
         if (!priv) {
             boolean gin = googleSignedIn();
-            LinearLayout acBox = new LinearLayout(this); acBox.setGravity(Gravity.CENTER_VERTICAL); acBox.setBackground(box(cf, fg));
+            LinearLayout acBox = new LinearLayout(this); acBox.setGravity(Gravity.CENTER_VERTICAL); acBox.setBackground(glassBg(0, darkUi, 18)); acBox.setClipToOutline(true);
             LinearLayout acT = new LinearLayout(this); acT.setOrientation(LinearLayout.VERTICAL); acT.setPadding(dp(14), dp(10), dp(8), dp(10));
             acT.addView(L("Google account", 10, fg));
             acT.addView(D(gin ? "Signed in" : "Sign in", 26, fg), top(4));
@@ -960,6 +997,10 @@ public class MainActivity extends Activity {
         foot.setGravity(Gravity.CENTER); col.addView(foot, top(18));
         sv.addView(col); attachMotion(sv, col);
         home.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+        View frost = new View(this); frost.setClickable(false);
+        int fr = wall ? 0 : (bgc & 0xFFFFFF);
+        frost.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{fr | 0xD8000000, fr | 0x66000000, fr}));
+        home.addView(frost, new FrameLayout.LayoutParams(-1, topInset + dp(30)));
     }
 
     // ================= tabs =================
@@ -3160,6 +3201,7 @@ public class MainActivity extends Activity {
 
     // what changed, newest first: version, glyph, title, body
     static final String[][] CHANGES = {
+        {"3.31", "NEW LOOK", "Glass &\nwinter icon.", "A new winter app icon, and a new look for the top of Home: frosted-glass cards floating over soft blurred colour."},
         {"3.24", "SAFER", "Sign in &\nsafe downloads.", "Google sign-in works in pop-ups, and Safe Browsing is on. Risky downloads (apps, installers, insecure links) ask first, then show a fingerprint you can check on VirusTotal."},
         {"3.22", "MUSIC", "Spin your\nmusic.", "A new Music player: it finds the songs on your phone by itself, plays them in the background, and shake or spin your phone to shuffle. It can also control YouTube and other music sites in your tabs."},
         {"3.21", "HANDY", "Small things,\nbig help.", "Reader mode with read-aloud and offline saving. Find in page, save as PDF, reopen closed tabs, and an Open copied link shortcut on Home."},

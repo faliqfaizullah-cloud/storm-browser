@@ -69,3 +69,42 @@ extension View {
         self.overlay(Rectangle().stroke(color, lineWidth: width))
     }
 }
+
+
+// MARK: - glass cards and soft colour orbs (upper part of Home)
+
+extension View {
+    /// Frosted-glass card: blurred material, light sheen, thin bright edge.
+    func glass(_ p: Palette, tint: Color? = nil, tintOpacity: Double = 0.55, radius: CGFloat = 20) -> some View {
+        let dark = p.theme == 1
+        return self
+            .background {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, dark ? .dark : .light)
+                    if let t = tint { Rectangle().fill(t.opacity(tintOpacity)) }
+                    LinearGradient(colors: [Color.white.opacity(dark ? 0.16 : 0.38), Color.white.opacity(dark ? 0.03 : 0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Color.white.opacity(dark ? 0.24 : 0.7), lineWidth: 1))
+            .shadow(color: Color.black.opacity(dark ? 0.35 : 0.10), radius: 14, x: 0, y: 8)
+    }
+}
+
+/// Large blurred colour orbs that sit behind the glass cards.
+struct Aurora: View {
+    let acc: Color
+    var body: some View {
+        ZStack {
+            Circle().fill(acc.opacity(0.62)).frame(width: 300, height: 300).offset(x: 120, y: -170)
+            Circle().fill(Color(hex: 0x5B7CFF).opacity(0.5)).frame(width: 260, height: 260).offset(x: -140, y: -30)
+            Circle().fill(Color(hex: 0xFF5FB8).opacity(0.42)).frame(width: 240, height: 240).offset(x: 110, y: 130)
+        }
+        .blur(radius: 55)
+        .frame(maxWidth: .infinity)
+        .frame(height: 540)
+        .clipped()
+        .mask(LinearGradient(colors: [Color.black, Color.black, Color.clear], startPoint: .top, endPoint: .bottom))
+        .allowsHitTesting(false)
+    }
+}

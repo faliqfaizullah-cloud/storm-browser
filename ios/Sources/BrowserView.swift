@@ -208,6 +208,8 @@ struct HomeView: View {
 
     var body: some View {
         let p = store.palette
+        ZStack(alignment: .top) {
+        Aurora(acc: p.acc).ignoresSafeArea(edges: .top)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
@@ -245,25 +247,26 @@ struct HomeView: View {
             .padding(.top, 10)
             .padding(.bottom, 24)
         }
+        }
     }
 
     private func banner(_ p: Palette) -> some View {
         let on = store.ads
         return HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                LText(s: "Ad block", size: 11, color: on ? p.paper : p.ink)
-                DText(s: on ? "Protected" : "Exposed", size: 34, color: on ? p.paper : p.ink)
+                LText(s: "Ad block", size: 11, color: p.ink)
+                DText(s: on ? "Protected" : "Exposed", size: 34, color: p.ink)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            DText(s: on ? "On" : "Off", size: 38, color: on ? p.ink : p.paper)
+            DText(s: on ? "On" : "Off", size: 38, color: p.paper)
                 .frame(width: 96, height: 58)
-                .background(on ? p.paper : p.ink)
+                .background(on ? p.ink : p.ink.opacity(0.55))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .padding(.trailing, 12)
         }
-        .background(on ? p.ink : Color.clear)
-        .boxed(p.ink, p.line)
+        .glass(p)
         .contentShape(Rectangle())
         .onTapGesture {
             store.ads.toggle()
@@ -273,7 +276,6 @@ struct HomeView: View {
 
     private func hero(_ p: Palette) -> some View {
         ZStack(alignment: .topLeading) {
-            p.acc
             Image(systemName: "arrow.up.right")
                 .font(.system(size: 120, weight: .black))
                 .foregroundColor(Color.white)
@@ -291,7 +293,7 @@ struct HomeView: View {
             .padding(16)
         }
         .frame(height: 220)
-        .clipped()
+        .glass(p, tint: p.acc, tintOpacity: 0.82, radius: 24)
         .contentShape(Rectangle())
         .onTapGesture { NotificationCenter.default.post(name: .stormFocus, object: nil) }
     }
